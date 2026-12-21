@@ -70,6 +70,14 @@
       </div>
 
       <div class="hud-stats">
+        <div class="stat-box stat-hp" title="Здоровье бабки">
+          <span class="stat-icon">❤️</span>
+          <div>
+            <div class="stat-label">HP Бабки</div>
+            <div id="hud-hp" class="stat-value">100 / 100</div>
+          </div>
+        </div>
+
         <div class="stat-box stat-coins" title="Монеты">
           <span class="stat-icon">🪙</span>
           <div>
@@ -124,8 +132,49 @@
     <!-- Игровая арена -->
     <main class="arena-wrap">
       <canvas id="game-canvas"></canvas>
-      <div class="arena-tip">Кликай по арене или прямо по чёрным квадратам (зомби), чтобы бабка метала спицы!</div>
+      <div class="arena-tip">Кликай по арене или зомби, чтобы бабка злилась и кидала спицы — не дай им дойти до бабки!</div>
     </main>
+  </div>
+
+  <!-- Экран проигрыша: Зомби съел твоих котов -->
+  <div id="gameover-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop gameover-backdrop"></div>
+    <div class="modal-content gameover-card">
+      <div class="gameover-aura"></div>
+      <div class="gameover-portrait-wrap">
+        <img
+          src="/assets/ghost-cat.jpg"
+          alt="Призрачный котик плачет"
+          class="gameover-cat-img"
+        />
+        <div class="gameover-portrait-vignette"></div>
+      </div>
+
+      <div class="gameover-badge">ПОРАЖЕНИЕ</div>
+      <h2 class="gameover-title">Зомби съел твоих котов!</h2>
+      <p class="gameover-subtitle">
+        Чёрные квадраты прорвались к бабке... но твои монеты и прогресс надёжно сохранены!
+      </p>
+
+      <div class="gameover-stats">
+        <div class="go-stat">
+          <span>Волна</span>
+          <strong id="go-wave">1</strong>
+        </div>
+        <div class="go-stat">
+          <span>Монеты</span>
+          <strong id="go-coins">0 🪙</strong>
+        </div>
+        <div class="go-stat">
+          <span>Зомби</span>
+          <strong id="go-kills">0</strong>
+        </div>
+      </div>
+
+      <button id="btn-restart" type="button" class="btn-gameover-retry">
+        🧶 Отомстить за котов (снова в бой)
+      </button>
+    </div>
   </div>
 
   <!-- Модальное окно магазина (заглушка для будущего обновления) -->

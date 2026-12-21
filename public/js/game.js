@@ -11,6 +11,8 @@
 
   const hudUsername = document.getElementById('hud-username');
   const saveStatus = document.getElementById('save-status');
+  const hudHp = document.getElementById('hud-hp');
+  const statHpBox = hudHp ? hudHp.closest('.stat-hp') : null;
   const hudCoins = document.getElementById('hud-coins');
   const hudWave = document.getElementById('hud-wave');
   const hudKills = document.getElementById('hud-kills');
@@ -30,12 +32,45 @@
   const shopClicks = document.getElementById('shop-clicks');
   const shopTotalCoins = document.getElementById('shop-total-coins');
 
+  const gameoverModal = document.getElementById('gameover-modal');
+  const goWave = document.getElementById('go-wave');
+  const goCoins = document.getElementById('go-coins');
+  const goKills = document.getElementById('go-kills');
+  const btnRestart = document.getElementById('btn-restart');
+
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
 
-  // ===== Звуки (Web Audio API, без внешних файлов) =====
+  // ===== Звуки (Web Audio API + озвучка бабки из видео) =====
   let soundEnabled = true;
   let audioCtx = null;
+
+  const voiceClips = [
+    new Audio('/assets/voice-poluchi.mp3'),
+    new Audio('/assets/voice-natebe.mp3'),
+  ];
+  voiceClips.forEach((a) => {
+    a.volume = 0.55;
+    a.preload = 'auto';
+  });
+  let lastVoiceTime = 0;
+  let nextVoiceIdx = 0;
+
+  function maybePlayGrannyVoice(force = false) {
+    if (!soundEnabled) return;
+    const now = performance.now();
+    if (!force && now - lastVoiceTime < 4500) return;
+    lastVoiceTime = now;
+
+    const clip = voiceClips[nextVoiceIdx % voiceClips.length];
+    nextVoiceIdx += 1;
+    try {
+      clip.currentTime = 0;
+      clip.play().catch(() => {});
+    } catch {
+      // ignore autoplay errors
+    }
+  }
 
   function ensureAudio() {
     if (!soundEnabled) return null;
@@ -82,6 +117,12 @@
   }
   function sfxCoin() {
     playTone(880, 1320, 0.09, 'sine', 0.05);
+  }
+  function sfxGrannyHurt() {
+    playTone(140, 55, 0.14, 'sawtooth', 0.075);
+  }
+  function sfxGameOver() {
+    playTone(260, 75, 0.55, 'sawtooth', 0.08);
   }
 
   // ===== Состояние авторизации =====
@@ -145,6 +186,7 @@
   };
 
   let gameRunning = false;
+  let isGameOver = false;
   let rafId = null;
   let lastFrameTime = 0;
 
@@ -159,15 +201,24 @@
   let floatingTexts = [];
   let particles = [];
   let nextZombieId = 1;
+  let screenDamageFlash = 0;
 
-  // Бабка (слева)
+  // Бабка (слева) с HP и анимацией злой атаки
   const granny = {
-    x: 110,
-    y: 260,
-    width: 86,
-    height: 110,
-    recoil: 0, // отдача при выстреле
+    x: 130,
+    y: 270,
+    width: 170,
+    height: 225,
+    hp: 100,
+    maxHp: 100,
+    recoil: 0,
     shootFlash: 0,
+    hitFlash: 0,
+    hurtShake: 0,
+    attackTimer: 0,       // > 0 значит бабка сейчас злится и атакует
+    attackFrameIdx: 0,    // текущий кадр анимации атаки
+    attackFrameTimer: 0,
+    attackTilt: 0,        // небольшой наклон кресла-качалки при броске
   };
 
   // Размеры холста (в CSS-пикселях)
@@ -187,11 +238,11 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Позиционируем бабку слева по центру высоты
-    const scale = viewW < 600 ? 0.78 : 1;
-    granny.width = Math.round(84 * scale);
-    granny.height = Math.round(112 * scale);
-    granny.x = Math.max(56, Math.min(130, viewW * 0.14));
-    granny.y = viewH * 0.54;
+    const scale = viewW < 600 ? 0.68 : viewW < 900 ? 0.85 : 1;
+    granny.width = Math.round(176 * scale);
+    granny.height = Math.round(234 * scale);
+    granny.x = Math.max(granny.width * 0.56, Math.min(155, viewW * 0.16));
+    granny.y = viewH * 0.56;
   }
 
   window.addEventListener('resize', resizeCanvas);
@@ -248,7 +299,6 @@
     }
   }
 
-  // Сохранять при сворачивании/перезагрузке страницы
   window.addEventListener('beforeunload', () => {
     flushSave(true);
   });
@@ -258,7 +308,6 @@
     }
   });
 
-  // Подстраховка: раз в 10 секунд проверяем несохранённые изменения
   setInterval(() => {
     if (gameRunning && isDirty) {
       flushSave(false);
@@ -267,7 +316,6 @@
 
   // ===== Расчёт комбо и урона =====
   function getComboMultiplier() {
-    // От x1.0 до x4.0 в зависимости от частоты кликов
     return 1 + (comboEnergy / 100) * 3;
   }
 
@@ -276,6 +324,13 @@
   }
 
   function updateHUD() {
+    if (hudHp) {
+      hudHp.textContent = `${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`;
+    }
+    if (statHpBox) {
+      statHpBox.classList.toggle('low-hp', granny.hp <= granny.maxHp * 0.3);
+    }
+
     hudCoins.textContent = state.coins.toLocaleString('ru-RU');
     hudWave.textContent = String(state.wave);
     hudKills.textContent = state.zombiesKilled.toLocaleString('ru-RU');
@@ -293,6 +348,90 @@
     }
   }
 
+  // ===== Проигрыш: Зомби съел твоих котов =====
+  function triggerGameOver() {
+    if (isGameOver) return;
+    isGameOver = true;
+    granny.hp = 0;
+    updateHUD();
+    sfxGameOver();
+    flushSave(false);
+
+    goWave.textContent = String(state.wave);
+    goCoins.textContent = `${state.coins.toLocaleString('ru-RU')} 🪙`;
+    goKills.textContent = state.zombiesKilled.toLocaleString('ru-RU');
+    gameoverModal.classList.remove('hidden');
+  }
+
+  function restartAfterGameOver() {
+    isGameOver = false;
+    granny.hp = granny.maxHp;
+    granny.hitFlash = 0;
+    granny.hurtShake = 0;
+    granny.attackTimer = 0;
+    screenDamageFlash = 0;
+    comboEnergy = 0;
+
+    zombies = [];
+    needles = [];
+    particles = [];
+    floatingTexts = [];
+
+    gameoverModal.classList.add('hidden');
+    ensureZombies();
+    updateHUD();
+  }
+
+  if (btnRestart) {
+    btnRestart.addEventListener('click', restartAfterGameOver);
+  }
+
+  // ===== Нанесение урона бабке от зомби =====
+  function damageGranny(amount, attackerZombie) {
+    if (isGameOver) return;
+
+    granny.hp = Math.max(0, granny.hp - amount);
+    granny.hitFlash = 0.22;
+    granny.hurtShake = 11;
+    screenDamageFlash = 0.35;
+
+    floatingTexts.push({
+      x: granny.x + (Math.random() - 0.5) * 30,
+      y: granny.y - granny.height * 0.45,
+      text: `-${amount} ❤️`,
+      color: '#f87171',
+      size: 20,
+      vy: -65,
+      life: 0.85,
+      maxLife: 0.85,
+    });
+
+    // Красные искры удара
+    const impactX = granny.x + granny.width * 0.25;
+    const impactY = attackerZombie ? (granny.y + attackerZombie.y) * 0.5 : granny.y;
+    for (let i = 0; i < 7; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 70 + Math.random() * 140;
+      particles.push({
+        x: impactX,
+        y: impactY,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 4 + Math.random() * 4,
+        color: '#ef4444',
+        life: 0.38,
+        maxLife: 0.38,
+      });
+    }
+
+    sfxGrannyHurt();
+    updateHUD();
+
+    if (granny.hp <= 0) {
+      triggerGameOver();
+    }
+  }
+
   // ===== Спавн зомби (чёрных квадратов) =====
   function getMaxZombiesOnScreen() {
     if (state.wave >= 6) return 4;
@@ -301,7 +440,6 @@
   }
 
   function calcZombieMaxHp() {
-    // Плавный рост здоровья по волнам
     return Math.round(8 + (state.wave - 1) * 6 + Math.pow(state.wave - 1, 1.35) * 2);
   }
 
@@ -309,16 +447,16 @@
     return Math.max(2, Math.round(2 + state.wave * 1.4));
   }
 
-  function spawnZombie() {
-    const isSmall = viewW < 600;
-    const size = isSmall ? 56 : 74;
-    const minX = Math.max(granny.x + 150, viewW * 0.45);
-    const maxX = Math.max(minX + 30, viewW - size - 36);
-    const targetX = minX + Math.random() * (maxX - minX);
+  function calcZombieAttackDamage() {
+    return Math.round(7 + (state.wave - 1) * 1.5);
+  }
 
-    const minY = Math.max(95, viewH * 0.24);
-    const maxY = Math.max(minY + 20, viewH - 90);
-    // Выбираем Y так, чтобы квадраты поменьше накладывались друг на друга
+  function spawnZombie(extraOffset = 0) {
+    const isSmall = viewW < 600;
+    const size = isSmall ? 54 : 72;
+
+    const minY = Math.max(95, viewH * 0.28);
+    const maxY = Math.max(minY + 20, viewH - 95);
     let bestY = minY + Math.random() * (maxY - minY);
     for (let tries = 0; tries < 6; tries++) {
       const candidateY = minY + Math.random() * (maxY - minY);
@@ -330,18 +468,21 @@
     }
 
     const maxHp = calcZombieMaxHp();
-    const stopX = Math.max(granny.x + 120, Math.min(targetX, viewW * 0.56));
+    const speed = 44 + Math.min(36, (state.wave - 1) * 3.5) + Math.random() * 18;
 
     zombies.push({
       id: nextZombieId++,
-      x: viewW + size,
+      x: viewW + size + extraOffset + Math.random() * 90,
       y: bestY,
-      targetX: stopX,
       size,
       hp: maxHp,
       maxHp,
       reward: calcZombieCoinReward(),
-      speed: 75 + Math.random() * 45,
+      damage: calcZombieAttackDamage(),
+      speed,
+      attackCooldown: 0.45, // задержка первого удара, когда подошёл
+      lunge: 0,             // анимация замаха/выпада при ударе
+      isAttacking: false,
       hitFlash: 0,
       shake: 0,
       bobOffset: Math.random() * Math.PI * 2,
@@ -350,19 +491,20 @@
 
   function ensureZombies() {
     const needed = getMaxZombiesOnScreen();
+    let offset = 0;
     while (zombies.length < needed) {
-      spawnZombie();
+      spawnZombie(offset);
+      offset += 110;
     }
   }
 
-  // ===== Стрельба спицами =====
+  // ===== Стрельба спицами и злая анимация бабки =====
   function findTargetZombie(clickX, clickY) {
     if (zombies.length === 0) return null;
 
-    // 1. Сначала проверяем, кликнул ли игрок прямо в конкретного зомби
     for (let i = zombies.length - 1; i >= 0; i--) {
       const z = zombies[i];
-      const half = z.size / 2 + 10;
+      const half = z.size / 2 + 12;
       if (
         clickX >= z.x - half &&
         clickX <= z.x + half &&
@@ -373,7 +515,7 @@
       }
     }
 
-    // 2. Иначе целимся в ближайшего к бабке (самого левого) зомби
+    // Иначе целимся в самого близкого к бабке (самого опасного!) зомби
     let closest = zombies[0];
     for (const z of zombies) {
       if (z.x < closest.x) closest = z;
@@ -382,12 +524,12 @@
   }
 
   function shootNeedle(clickX, clickY) {
-    if (!gameRunning) return;
+    if (!gameRunning || isGameOver) return;
 
-    // Сначала проверим, не кликнул ли игрок по лежащей монетке
+    // Сбор монет при клике
     let collectedAny = false;
     for (const c of coins) {
-      if (!c.magnet && Math.hypot(c.x - clickX, c.y - clickY) < 36) {
+      if (!c.magnet && Math.hypot(c.x - clickX, c.y - clickY) < 38) {
         c.magnet = true;
         collectedAny = true;
       }
@@ -398,9 +540,23 @@
     clickTimestamps.push(now);
     clickTimestamps = clickTimestamps.filter((t) => now - t <= 2000);
 
-    // Повышаем энергию комбо (чем чаще кликаешь, тем сильнее урон)
     comboEnergy = Math.min(100, comboEnergy + 11);
     state.totalClicks += 1;
+
+    // Запускаем злую анимацию атаки бабки на каждый клик!
+    granny.attackTimer = 0.42;
+    granny.attackFrameTimer = 0;
+    const attackFramesCount = Math.max(1, window.SPRITES.grannyAttackFrames.length);
+    // Переключаем позу злой атаки на каждом клике, чтобы она живо злилась и метала спицы
+    granny.attackFrameIdx = (granny.attackFrameIdx + 1) % attackFramesCount;
+    granny.recoil = 8;
+    granny.attackTilt = 0.06;
+    granny.shootFlash = 0.09;
+
+    // Иногда кричит голосом из видео ("Получи!" / "На тебе ещё!")
+    if (state.totalClicks === 1 || comboEnergy >= 45) {
+      maybePlayGrannyVoice(state.totalClicks === 1);
+    }
 
     const target = findTargetZombie(clickX, clickY);
     if (!target) {
@@ -409,15 +565,15 @@
     }
 
     const damage = getCurrentClickDamage();
-    const startX = granny.x + granny.width * 0.45;
-    const startY = granny.y - 8 + (Math.random() - 0.5) * 12;
+    // Спица вылетает из рук бабки справа
+    const startX = granny.x + granny.width * 0.28;
+    const startY = granny.y - granny.height * 0.08 + (Math.random() - 0.5) * 14;
 
     const dx = target.x - startX;
     const dy = target.y - startY;
     const dist = Math.hypot(dx, dy) || 1;
-    const speed = 1050;
+    const speed = 1100;
 
-    // Яркий цвет головки спицы (как у вязальных спиц)
     const tipColors = ['#ef4444', '#f59e0b', '#3b82f6', '#ec4899', '#10b981'];
     const tipColor = tipColors[state.totalClicks % tipColors.length];
 
@@ -433,8 +589,6 @@
       crit: getComboMultiplier() >= 2.2,
     });
 
-    granny.recoil = 10;
-    granny.shootFlash = 0.08;
     sfxShoot();
     updateHUD();
     markDirty(false);
@@ -445,6 +599,10 @@
     zombie.hp -= damage;
     zombie.hitFlash = 0.14;
     zombie.shake = 7;
+
+    // Небольшое отбрасывание зомби назад при попадании спицы!
+    const knockback = isCrit ? 15 : 8;
+    zombie.x = Math.min(viewW - zombie.size * 0.4, zombie.x + knockback);
 
     floatingTexts.push({
       x: zombie.x + (Math.random() - 0.5) * 28,
@@ -457,7 +615,6 @@
       maxLife: 0.75,
     });
 
-    // Искры попадания
     for (let i = 0; i < 5; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 60 + Math.random() * 140;
@@ -485,23 +642,23 @@
     if (idx !== -1) zombies.splice(idx, 1);
 
     state.zombiesKilled += 1;
-    // Новая волна каждые 5 убитых зомби
     const newWave = Math.floor(state.zombiesKilled / 5) + 1;
     if (newWave > state.wave) {
       state.wave = newWave;
+      // Небольшое восстановление HP бабки за новую волну
+      granny.hp = Math.min(granny.maxHp, granny.hp + 15);
       floatingTexts.push({
         x: viewW / 2,
         y: viewH * 0.28,
-        text: `ВОЛНА ${state.wave}!`,
+        text: `ВОЛНА ${state.wave}! (+15 ❤️)`,
         color: '#60a5fa',
-        size: 28,
+        size: 26,
         vy: -35,
         life: 1.4,
         maxLife: 1.4,
       });
     }
 
-    // Разлёт чёрных осколков квадрата
     for (let i = 0; i < 14; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 80 + Math.random() * 210;
@@ -517,7 +674,6 @@
       });
     }
 
-    // Выпадение монет из зомби!
     const totalReward = zombie.reward;
     const coinCount = Math.min(5, Math.max(2, Math.ceil(totalReward / 2)));
     const basePerCoin = Math.floor(totalReward / coinCount);
@@ -568,29 +724,61 @@
 
   // ===== Игровой цикл (Update & Render) =====
   function update(dt) {
-    // Затухание комбо, если игрок перестаёт быстро кликать
+    if (isGameOver) return;
+
     if (comboEnergy > 0) {
       const decayRate = 24 + comboEnergy * 0.22;
       comboEnergy = Math.max(0, comboEnergy - decayRate * dt);
       updateHUD();
     }
 
-    // Анимация отдачи бабки
-    if (granny.recoil > 0) {
-      granny.recoil = Math.max(0, granny.recoil - 65 * dt);
-    }
-    if (granny.shootFlash > 0) {
-      granny.shootFlash = Math.max(0, granny.shootFlash - dt);
+    // Таймеры анимации бабки
+    if (granny.recoil > 0) granny.recoil = Math.max(0, granny.recoil - 65 * dt);
+    if (granny.shootFlash > 0) granny.shootFlash = Math.max(0, granny.shootFlash - dt);
+    if (granny.hitFlash > 0) granny.hitFlash = Math.max(0, granny.hitFlash - dt);
+    if (granny.hurtShake > 0) granny.hurtShake = Math.max(0, granny.hurtShake - 55 * dt);
+    if (granny.attackTilt > 0) granny.attackTilt = Math.max(0, granny.attackTilt - 0.35 * dt);
+    if (screenDamageFlash > 0) screenDamageFlash = Math.max(0, screenDamageFlash - dt * 1.4);
+
+    if (granny.attackTimer > 0) {
+      granny.attackTimer = Math.max(0, granny.attackTimer - dt);
+      granny.attackFrameTimer += dt;
+      if (granny.attackFrameTimer >= 0.095) {
+        granny.attackFrameTimer = 0;
+        const cnt = Math.max(1, window.SPRITES.grannyAttackFrames.length);
+        granny.attackFrameIdx = (granny.attackFrameIdx + 1) % cnt;
+      }
     }
 
-    // Движение зомби (выходят справа на позиции)
+    // Движение зомби прямо к бабке и атака вплотную!
+    const grannyEdgeX = granny.x + granny.width * 0.36;
     for (const z of zombies) {
-      if (z.x > z.targetX) {
-        z.x = Math.max(z.targetX, z.x - z.speed * dt);
+      const stopX = grannyEdgeX + z.size * 0.52;
+
+      if (z.x > stopX) {
+        z.isAttacking = false;
+        z.x = Math.max(stopX, z.x - z.speed * dt);
+        // Потихоньку стягиваются к высоте бабки, когда подходят близко
+        if (z.x < grannyEdgeX + 180) {
+          const dy = granny.y - z.y;
+          z.y += Math.sign(dy) * Math.min(Math.abs(dy), 32 * dt);
+        }
+      } else {
+        // Зомби подошёл слишком близко — начинает бить бабку!
+        z.isAttacking = true;
+        z.attackCooldown -= dt;
+        if (z.attackCooldown <= 0) {
+          z.attackCooldown = 1.05;
+          z.lunge = 18;
+          damageGranny(z.damage, z);
+          if (isGameOver) return;
+        }
       }
+
+      if (z.lunge > 0) z.lunge = Math.max(0, z.lunge - 90 * dt);
       if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
       if (z.shake > 0) z.shake = Math.max(0, z.shake - 45 * dt);
-      z.bobOffset += dt * 4.2;
+      z.bobOffset += dt * (z.isAttacking ? 7.5 : 4.2);
     }
 
     // Полёт спиц
@@ -599,7 +787,6 @@
       n.x += n.vx * dt;
       n.y += n.vy * dt;
 
-      // Проверяем попадание в зомби
       let hit = null;
       for (const z of zombies) {
         const half = z.size / 2 + 6;
@@ -620,13 +807,12 @@
         continue;
       }
 
-      // Удаляем, если спица улетела за край экрана
       if (n.x > viewW + 80 || n.x < -80 || n.y > viewH + 80 || n.y < -80) {
         needles.splice(i, 1);
       }
     }
 
-    // Физика монет + автосбор к счётчику
+    // Физика монет + автосбор
     const collectTargetX = viewW * 0.35;
     const collectTargetY = 12;
 
@@ -651,7 +837,7 @@
         c.x += (dx / dist) * pullSpeed * dt;
         c.y += (dy / dist) * pullSpeed * dt;
       } else {
-        c.vy += 650 * dt; // гравитация
+        c.vy += 650 * dt;
         c.x += c.vx * dt;
         c.y += c.vy * dt;
         c.vx *= 0.96;
@@ -680,7 +866,7 @@
       p.y += p.vy * dt;
     }
 
-    // Всплывающий текст урона/монет
+    // Всплывающий текст
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
       const ft = floatingTexts[i];
       ft.life -= dt;
@@ -698,7 +884,6 @@
       return;
     }
 
-    // Светло-вечерний двор, чтобы чёрные квадраты (зомби) отлично выделялись!
     const grad = ctx.createLinearGradient(0, 0, 0, viewH);
     grad.addColorStop(0, '#2e3c54');
     grad.addColorStop(0.55, '#3b4e47');
@@ -706,7 +891,6 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // Ненавязчивая сетка поля
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
     ctx.lineWidth = 1;
     const cell = 64;
@@ -723,81 +907,139 @@
       ctx.stroke();
     }
 
-    // Линия обороны бабки
-    const lineX = granny.x + granny.width * 0.75;
+    // Опасная зона перед бабкой (если зомби сюда дойдёт — начнёт бить!)
+    const dangerX = granny.x + granny.width * 0.44;
     ctx.save();
     ctx.setLineDash([8, 8]);
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+    ctx.strokeStyle =
+      zombies.some((z) => z.isAttacking)
+        ? 'rgba(239, 68, 68, 0.78)'
+        : 'rgba(245, 158, 11, 0.35)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(lineX, 24);
-    ctx.lineTo(lineX, viewH - 24);
+    ctx.moveTo(dangerX, 24);
+    ctx.lineTo(dangerX, viewH - 24);
     ctx.stroke();
     ctx.restore();
   }
 
+  function getActiveGrannySprite() {
+    if (granny.attackTimer > 0) {
+      const frames = window.SPRITES.grannyAttackFrames.filter(Boolean);
+      if (frames.length > 0) {
+        return frames[granny.attackFrameIdx % frames.length];
+      }
+    }
+    return window.SPRITES.granny;
+  }
+
   function drawGranny() {
-    const gx = granny.x - granny.recoil;
+    const hurtShakeX = granny.hurtShake > 0 ? (Math.random() - 0.5) * granny.hurtShake : 0;
+    const gx = granny.x - granny.recoil + hurtShakeX;
     const gy = granny.y;
     const w = granny.width;
     const h = granny.height;
 
-    // Тень под бабкой
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    // Тень под креслом бабки
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
     ctx.beginPath();
-    ctx.ellipse(gx, gy + h / 2 + 4, w * 0.48, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(gx, gy + h * 0.46, w * 0.45, 13, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (window.SPRITES.granny) {
-      ctx.drawImage(window.SPRITES.granny, gx - w / 2, gy - h / 2, w, h);
-    } else {
-      // Заглушка для Бабки (потом легко заменим на спрайт)
+    // Красная аура при получении урона или яростная аура при комбо
+    if (granny.hitFlash > 0) {
       ctx.save();
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+      ctx.beginPath();
+      ctx.arc(gx, gy, w * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (granny.attackTimer > 0 && comboEnergy > 35) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+      ctx.beginPath();
+      ctx.arc(gx, gy - 10, w * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const sprite = getActiveGrannySprite();
+
+    ctx.save();
+    ctx.translate(gx, gy);
+    if (granny.attackTilt > 0) {
+      ctx.rotate(-granny.attackTilt);
+    }
+
+    if (sprite) {
+      // Сохраняем пропорции картинки бабки
+      const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
+      const drawH = h;
+      const drawW = drawH * aspect;
+
+      if (granny.hitFlash > 0) {
+        ctx.filter = 'brightness(1.25) sepia(0.45) hue-rotate(-35deg) saturate(2.2)';
+      }
+      ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.filter = 'none';
+    } else {
+      // Фоллбэк, пока спрайт грузится
       ctx.fillStyle = '#7c3aed';
       ctx.strokeStyle = '#ddd6fe';
       ctx.lineWidth = 3;
-      roundRect(ctx, gx - w / 2, gy - h / 2, w, h, 14);
+      roundRect(ctx, -w / 2, -h / 2, w, h, 14);
       ctx.fill();
       ctx.stroke();
-
-      // Платочек / акцент сверху
-      ctx.fillStyle = '#f59e0b';
-      roundRect(ctx, gx - w / 2 + 8, gy - h / 2 + 8, w - 16, 22, 8);
-      ctx.fill();
-
-      // Подпись "БАБКА"
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 15px "Segoe UI", sans-serif';
+      ctx.font = '800 16px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('БАБКА', gx, gy + 8);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.font = '600 11px "Segoe UI", sans-serif';
-      ctx.fillText('(спрайт)', gx, gy + 28);
-      ctx.restore();
+      ctx.fillText('БАБКА', 0, 0);
     }
+    ctx.restore();
 
     // Вспышка при запуске спицы
     if (granny.shootFlash > 0) {
       ctx.save();
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.65)';
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
       ctx.beginPath();
-      ctx.arc(gx + w * 0.52, gy - 8, 12, 0, Math.PI * 2);
+      ctx.arc(gx + w * 0.28, gy - h * 0.08, 12, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
+
+    // Полоска HP прямо над бабкой
+    const barW = Math.max(96, w * 0.68);
+    const barH = 11;
+    const barX = gx - barW / 2;
+    const barY = gy - h * 0.52 - 14;
+    const hpRatio = Math.max(0, granny.hp / granny.maxHp);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    roundRect(ctx, barX, barY, barW, barH, 5);
+    ctx.fill();
+
+    ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#f59e0b' : '#ef4444';
+    if (hpRatio > 0) {
+      roundRect(ctx, barX + 1.5, barY + 1.5, (barW - 3) * hpRatio, barH - 3, 4);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`❤️ ${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`, gx, barY - 4);
   }
 
   function drawZombies() {
     for (const z of zombies) {
       const shakeX = z.shake > 0 ? (Math.random() - 0.5) * z.shake : 0;
       const bobY = Math.sin(z.bobOffset) * 3;
-      const zx = z.x + shakeX;
+      // Выпад влево в сторону бабки во время удара!
+      const zx = z.x + shakeX - z.lunge;
       const zy = z.y + bobY;
       const s = z.size;
 
-      // Тень
       ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
       ctx.beginPath();
       ctx.ellipse(zx, z.y + s / 2 + 5, s * 0.42, 9, 0, 0, Math.PI * 2);
@@ -806,11 +1048,15 @@
       if (window.SPRITES.zombie) {
         ctx.drawImage(window.SPRITES.zombie, zx - s / 2, zy - s / 2, s, s);
       } else {
-        // ЧЁРНЫЙ КВАДРАТ — заглушка зомби
         ctx.save();
         ctx.fillStyle = z.hitFlash > 0 ? '#3f1515' : '#08080a';
-        ctx.strokeStyle = z.hitFlash > 0 ? '#ef4444' : 'rgba(255, 255, 255, 0.45)';
-        ctx.lineWidth = z.hitFlash > 0 ? 3 : 2;
+        ctx.strokeStyle =
+          z.hitFlash > 0
+            ? '#ef4444'
+            : z.isAttacking
+              ? '#f87171'
+              : 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = z.hitFlash > 0 || z.isAttacking ? 3 : 2;
         ctx.fillRect(zx - s / 2, zy - s / 2, s, s);
         ctx.strokeRect(zx - s / 2, zy - s / 2, s, s);
         ctx.restore();
@@ -849,7 +1095,6 @@
       if (window.SPRITES.needle) {
         ctx.drawImage(window.SPRITES.needle, -20, -6, 40, 12);
       } else {
-        // Вязальная спица: металлический стержень + остриё + цветной шарик на конце
         ctx.strokeStyle = n.crit ? '#fde047' : '#e2e8f0';
         ctx.lineWidth = n.crit ? 3.5 : 2.8;
         ctx.lineCap = 'round';
@@ -858,7 +1103,6 @@
         ctx.lineTo(18, 0);
         ctx.stroke();
 
-        // Острый наконечник
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.moveTo(24, 0);
@@ -867,7 +1111,6 @@
         ctx.closePath();
         ctx.fill();
 
-        // Шарик-ограничитель вязальной спицы
         ctx.fillStyle = n.tipColor;
         ctx.beginPath();
         ctx.arc(-22, 0, 5, 0, Math.PI * 2);
@@ -888,19 +1131,16 @@
       }
 
       ctx.save();
-      // Внешнее кольцо монеты
       ctx.fillStyle = '#f59e0b';
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Внутренний блеск
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.radius - 3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Символ монеты
       ctx.fillStyle = '#92400e';
       ctx.font = '800 12px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
@@ -935,6 +1175,20 @@
     }
   }
 
+  function drawDamageVignette() {
+    if (screenDamageFlash <= 0) return;
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      viewW / 2, viewH / 2, viewW * 0.25,
+      viewW / 2, viewH / 2, viewW * 0.72
+    );
+    grad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    grad.addColorStop(1, `rgba(239, 68, 68, ${Math.min(0.42, screenDamageFlash)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.restore();
+  }
+
   function roundRect(context, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
     context.beginPath();
@@ -954,6 +1208,7 @@
     drawNeedles();
     drawParticles();
     drawFloatingTexts();
+    drawDamageVignette();
   }
 
   function loop(timestamp) {
@@ -996,6 +1251,7 @@
   btnLogout.addEventListener('click', async () => {
     await flushSave(false);
     gameRunning = false;
+    isGameOver = false;
     if (rafId) cancelAnimationFrame(rafId);
     window.GameAPI.logout();
     currentUser = null;
@@ -1006,6 +1262,7 @@
     particles = [];
     comboEnergy = 0;
 
+    gameoverModal.classList.add('hidden');
     gameScreen.classList.add('hidden');
     authScreen.classList.remove('hidden');
     authPassword.value = '';
@@ -1025,9 +1282,17 @@
     state.autoDamage = Number(p.autoDamage) || 0;
     state.upgrades = p.upgrades || {};
 
+    granny.hp = granny.maxHp;
+    granny.hitFlash = 0;
+    granny.hurtShake = 0;
+    granny.attackTimer = 0;
+    isGameOver = false;
+    screenDamageFlash = 0;
+
     hudUsername.textContent = user.username;
     setSaveStatus('Сохранено ✓');
 
+    gameoverModal.classList.add('hidden');
     authScreen.classList.add('hidden');
     gameScreen.classList.remove('hidden');
 
