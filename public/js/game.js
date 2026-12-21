@@ -432,7 +432,50 @@
     }
   }
 
-  // ===== Спавн зомби (чёрных квадратов) =====
+  // ===== Спавн зомби (3 уникальных типа со спрайтами) =====
+  const ZOMBIE_TYPES = [
+    {
+      type: 'doctor',
+      name: 'Врач',
+      hpMult: 1.0,
+      speedMult: 1.0,
+      rewardMult: 1.0,
+      dmgMult: 1.0,
+      weight: 40,
+      badgeColor: '#6ee7b7',
+    },
+    {
+      type: 'controller',
+      name: 'Контролёр',
+      hpMult: 0.85,
+      speedMult: 1.32,
+      rewardMult: 1.2,
+      dmgMult: 1.0,
+      weight: 35,
+      badgeColor: '#93c5fd',
+    },
+    {
+      type: 'scammer',
+      name: 'Мошенник',
+      hpMult: 1.35,
+      speedMult: 0.84,
+      rewardMult: 2.0,
+      dmgMult: 1.15,
+      weight: 25,
+      badgeColor: '#fcd34d',
+    },
+  ];
+
+  function pickZombieType() {
+    const total = ZOMBIE_TYPES.reduce((s, t) => s + t.weight, 0);
+    let r = Math.random() * total;
+    for (const zt of ZOMBIE_TYPES) {
+      r -= zt.weight;
+      if (r <= 0) return zt;
+    }
+    return ZOMBIE_TYPES[0];
+  }
+
   function getMaxZombiesOnScreen() {
     if (state.wave >= 6) return 4;
     if (state.wave >= 3) return 3;
@@ -453,35 +496,42 @@
 
   function spawnZombie(extraOffset = 0) {
     const isSmall = viewW < 600;
-    const size = isSmall ? 54 : 72;
+    const height = isSmall ? 114 : 158;
+    const width = Math.round(height * 0.65);
+    const zt = pickZombieType();
 
-    const minY = Math.max(95, viewH * 0.28);
-    const maxY = Math.max(minY + 20, viewH - 95);
+    const minY = Math.max(115, viewH * 0.30);
+    const maxY = Math.max(minY + 20, viewH - height * 0.56);
     let bestY = minY + Math.random() * (maxY - minY);
     for (let tries = 0; tries < 6; tries++) {
       const candidateY = minY + Math.random() * (maxY - minY);
-      const overlaps = zombies.some((z) => Math.abs(z.y - candidateY) < size * 0.85);
+      const overlaps = zombies.some((z) => Math.abs(z.y - candidateY) < height * 0.55);
       if (!overlaps) {
         bestY = candidateY;
         break;
       }
     }
 
-    const maxHp = calcZombieMaxHp();
-    const speed = 44 + Math.min(36, (state.wave - 1) * 3.5) + Math.random() * 18;
+    const maxHp = Math.max(4, Math.round(calcZombieMaxHp() * zt.hpMult));
+    const baseSpeed = 42 + Math.min(34, (state.wave - 1) * 3.2) + Math.random() * 14;
 
     zombies.push({
       id: nextZombieId++,
-      x: viewW + size + extraOffset + Math.random() * 90,
+      type: zt.type,
+      name: zt.name,
+      badgeColor: zt.badgeColor,
+      x: viewW + width + extraOffset + Math.random() * 90,
       y: bestY,
-      size,
+      width,
+      height,
+      size: width, // совместимость хитбокса
       hp: maxHp,
       maxHp,
-      reward: calcZombieCoinReward(),
-      damage: calcZombieAttackDamage(),
-      speed,
-      attackCooldown: 0.45, // задержка первого удара, когда подошёл
-      lunge: 0,             // анимация замаха/выпада при ударе
+      reward: Math.max(2, Math.round(calcZombieCoinReward() * zt.rewardMult)),
+      damage: Math.max(4, Math.round(calcZombieAttackDamage() * zt.dmgMult)),
+      speed: baseSpeed * zt.speedMult,
+      attackCooldown: 0.45,
+      lunge: 0,
       isAttacking: false,
       hitFlash: 0,
       shake: 0,
@@ -504,12 +554,13 @@
 
     for (let i = zombies.length - 1; i >= 0; i--) {
       const z = zombies[i];
-      const half = z.size / 2 + 12;
+      const halfW = (z.width || z.size) / 2 + 14;
+      const halfH = (z.height || z.size) / 2 + 10;
       if (
-        clickX >= z.x - half &&
-        clickX <= z.x + half &&
-        clickY >= z.y - half &&
-        clickY <= z.y + half
+        clickX >= z.x - halfW &&
+        clickX <= z.x + halfW &&
+        clickY >= z.y - halfH &&
+        clickY <= z.y + halfH
       ) {
         return z;
       }
@@ -659,6 +710,11 @@
       });
     }
 
+    // Зелёные брызги / искры при победе над зомби
+    const deathColors =
+      zombie.type === 'scammer'
+        ? ['#fbbf24', '#4ade80', '#3f6212']
+        : ['#84cc16', '#4d7c0f', '#a3e635'];
     for (let i = 0; i < 14; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 80 + Math.random() * 210;
@@ -668,7 +724,7 @@
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd - 40,
         size: 5 + Math.random() * 7,
-        color: '#111111',
+        color: deathColors[i % deathColors.length],
         life: 0.55,
         maxLife: 0.55,
       });
@@ -688,7 +744,7 @@
         y: zombie.y,
         vx: (Math.random() - 0.5) * 180,
         vy: -170 - Math.random() * 120,
-        groundY: zombie.y + zombie.size * 0.45 + (Math.random() - 0.5) * 18,
+        groundY: zombie.y + (zombie.height || zombie.size) * 0.42 + (Math.random() - 0.5) * 16,
         value,
         age: 0,
         magnet: false,
@@ -789,12 +845,13 @@
 
       let hit = null;
       for (const z of zombies) {
-        const half = z.size / 2 + 6;
+        const halfW = (z.width || z.size) / 2 + 6;
+        const halfH = (z.height || z.size) / 2 + 6;
         if (
-          n.x >= z.x - half &&
-          n.x <= z.x + half &&
-          n.y >= z.y - half &&
-          n.y <= z.y + half
+          n.x >= z.x - halfW &&
+          n.x <= z.x + halfW &&
+          n.y >= z.y - halfH &&
+          n.y <= z.y + halfH
         ) {
           hit = z;
           break;
@@ -1032,44 +1089,61 @@
   }
 
   function drawZombies() {
-    for (const z of zombies) {
+    // Сортируем по Y, чтобы нижние зомби красиво перекрывали верхних
+    const sorted = [...zombies].sort((a, b) => a.y - b.y);
+
+    for (const z of sorted) {
       const shakeX = z.shake > 0 ? (Math.random() - 0.5) * z.shake : 0;
-      const bobY = Math.sin(z.bobOffset) * 3;
+      const bobY = Math.abs(Math.sin(z.bobOffset)) * -6;
+      const walkTilt = Math.sin(z.bobOffset) * 0.045;
+      const attackTilt = z.lunge > 0 ? -0.14 : 0;
+      const hitTilt = z.hitFlash > 0 ? 0.1 : 0;
+
       // Выпад влево в сторону бабки во время удара!
       const zx = z.x + shakeX - z.lunge;
       const zy = z.y + bobY;
-      const s = z.size;
+      const zh = z.height || z.size;
+      const zw = z.width || z.size;
 
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      // Тень под ногами зомби
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
       ctx.beginPath();
-      ctx.ellipse(zx, z.y + s / 2 + 5, s * 0.42, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(zx, z.y + zh * 0.46, zw * 0.42, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (window.SPRITES.zombie) {
-        ctx.drawImage(window.SPRITES.zombie, zx - s / 2, zy - s / 2, s, s);
-      } else {
-        ctx.save();
-        ctx.fillStyle = z.hitFlash > 0 ? '#3f1515' : '#08080a';
-        ctx.strokeStyle =
-          z.hitFlash > 0
-            ? '#ef4444'
-            : z.isAttacking
-              ? '#f87171'
-              : 'rgba(255, 255, 255, 0.45)';
-        ctx.lineWidth = z.hitFlash > 0 || z.isAttacking ? 3 : 2;
-        ctx.fillRect(zx - s / 2, zy - s / 2, s, s);
-        ctx.strokeRect(zx - s / 2, zy - s / 2, s, s);
-        ctx.restore();
-      }
+      const sprite = window.SPRITES.zombies && window.SPRITES.zombies[z.type];
 
-      // Полоска HP над зомби
-      const barW = s + 12;
+      ctx.save();
+      ctx.translate(zx, zy);
+      ctx.rotate(walkTilt + attackTilt + hitTilt);
+
+      if (sprite) {
+        const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
+        const drawH = zh;
+        const drawW = drawH * aspect;
+
+        if (z.hitFlash > 0) {
+          ctx.filter = 'brightness(1.35) sepia(0.4) hue-rotate(-35deg) saturate(2.1)';
+        }
+        ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.filter = 'none';
+      } else {
+        ctx.fillStyle = z.hitFlash > 0 ? '#3f1515' : '#08080a';
+        ctx.strokeStyle = z.isAttacking ? '#f87171' : 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-zw / 2, -zh / 2, zw, zh);
+        ctx.strokeRect(-zw / 2, -zh / 2, zw, zh);
+      }
+      ctx.restore();
+
+      // Полоска HP и подпись типа над зомби
+      const barW = Math.max(76, zw * 0.85);
       const barH = 9;
       const barX = zx - barW / 2;
-      const barY = zy - s / 2 - 20;
+      const barY = zy - zh / 2 - 14;
       const hpRatio = Math.max(0, z.hp / z.maxHp);
 
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
       roundRect(ctx, barX, barY, barW, barH, 4);
       ctx.fill();
 
@@ -1079,10 +1153,11 @@
         ctx.fill();
       }
 
-      ctx.fillStyle = '#ffffff';
       ctx.font = '700 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${Math.max(0, Math.ceil(z.hp))} / ${z.maxHp}`, zx, barY - 4);
+      ctx.fillStyle = z.badgeColor || '#ffffff';
+      const label = z.type === 'scammer' ? `${z.name} (x2🪙)` : z.name;
+      ctx.fillText(`${label} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`, zx, barY - 4);
     }
   }
 

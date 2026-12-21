@@ -5,7 +5,10 @@
  * - granny: спокойная стойка (вяжет в кресле)
  * - grannyAttack: кадры злой атаки (вырезаны с прозрачным фоном из видео)
  *
- * Остальные заглушки (null) можно заменить в любой момент, положив PNG в public/assets/.
+ * Зомби (3 вида):
+ * - doctor: Зомби-Врач
+ * - scammer: Зомби-Мошенник (даёт x2 монет!)
+ * - controller: Зомби-Контролёр (быстрый!)
  */
 window.SPRITE_PATHS = {
   granny: '/assets/granny-idle.png',
@@ -15,7 +18,11 @@ window.SPRITE_PATHS = {
     '/assets/granny-attack-3.png',
     '/assets/granny-attack-4.png',
   ],
-  zombie: null,      // '/assets/zombie.png'
+  zombies: {
+    doctor: '/assets/zombie-doctor.png',
+    scammer: '/assets/zombie-scammer.png',
+    controller: '/assets/zombie-controller.png',
+  },
   needle: null,      // '/assets/needle.png'
   coin: null,        // '/assets/coin.png'
   background: null,  // '/assets/bg.png'
@@ -24,7 +31,11 @@ window.SPRITE_PATHS = {
 window.SPRITES = {
   granny: null,
   grannyAttackFrames: [],
-  zombie: null,
+  zombies: {
+    doctor: null,
+    scammer: null,
+    controller: null,
+  },
   needle: null,
   coin: null,
   background: null,
@@ -42,6 +53,18 @@ window.SPRITES = {
             window.SPRITES.grannyAttackFrames[idx] = img;
           };
         });
+      }
+      continue;
+    }
+
+    if (key === 'zombies' && src && typeof src === 'object') {
+      for (const [zType, zSrc] of Object.entries(src)) {
+        if (!zSrc) continue;
+        const img = new Image();
+        img.src = zSrc;
+        img.onload = () => {
+          window.SPRITES.zombies[zType] = img;
+        };
       }
       continue;
     }
