@@ -264,20 +264,34 @@
 
     computeDachaLayout();
 
-    // Позиционируем бабку во дворе у крыльца дома (слева у начала дорожки)
-    const scale = viewW < 600 ? 0.64 : viewW < 900 ? 0.82 : 1;
-    granny.width = Math.round(176 * scale);
-    granny.height = Math.round(234 * scale);
-    granny.x = Math.max(granny.width * 0.52, Math.min(viewW * 0.20, bgRect.x + bgRect.w * 0.21));
+    // Пропорциональный масштаб персонажей относительно дома и дорожки на фоне!
+    const idealGrannyH = Math.min(viewH * 0.58, Math.max(155, bgRect.h * 0.37));
+    granny.height = Math.round(idealGrannyH);
+    granny.width = Math.round(granny.height * 0.72);
 
-    const grannyFeetY = pathBounds.topY + (pathBounds.bottomY - pathBounds.topY) * 0.58;
+    // Ставим бабку у крыльца во дворе (чуть правее лавки и тазика, на краю кирпичной площадки)
+    granny.x = Math.max(
+      granny.width * 0.52,
+      Math.min(viewW * 0.24, bgRect.x + bgRect.w * 0.235)
+    );
+
+    const grannyFeetY = pathBounds.topY + (pathBounds.bottomY - pathBounds.topY) * 0.62;
     granny.y = grannyFeetY - granny.height * 0.45;
 
-    // Удерживаем уже идущих зомби на дачной дорожке при изменении размера окна
+    // Обновляем масштаб и позицию уже идущих зомби, чтобы пропорции совпадали с бабкой и калиткой
     for (const z of zombies) {
-      const zh = z.height || z.size;
-      const minCenterY = pathBounds.topY + 8 - zh * 0.44;
-      const maxCenterY = pathBounds.bottomY - 6 - zh * 0.44;
+      const baseZombieH = Math.round(granny.height * 0.90);
+      const depthRatio = Math.max(
+        0,
+        Math.min(1, ((z.y + (z.height || baseZombieH) * 0.44) - pathBounds.topY) / Math.max(1, pathBounds.bottomY - pathBounds.topY))
+      );
+      const persp = 0.86 + depthRatio * 0.18;
+      z.height = Math.round(baseZombieH * persp);
+      z.width = Math.round(z.height * 0.65);
+      z.size = z.width;
+
+      const minCenterY = pathBounds.topY + 12 - z.height * 0.44;
+      const maxCenterY = pathBounds.bottomY - 6 - z.height * 0.44;
       z.y = Math.max(minCenterY, Math.min(maxCenterY, z.y));
     }
   }
@@ -532,25 +546,31 @@
   }
 
   function spawnZombie(extraOffset = 0) {
-    const isSmall = viewW < 600;
-    const height = isSmall ? 114 : 158;
-    const width = Math.round(height * 0.65);
     const zt = pickZombieType();
 
     // Зомби идут строго ногами по кирпично-земляной дачной дорожке!
-    const minFeetY = pathBounds.topY + 10;
-    const maxFeetY = Math.max(minFeetY + 12, pathBounds.bottomY - 6);
+    const minFeetY = pathBounds.topY + 12;
+    const maxFeetY = Math.max(minFeetY + 14, pathBounds.bottomY - 6);
     let bestFeetY = minFeetY + Math.random() * (maxFeetY - minFeetY);
     for (let tries = 0; tries < 6; tries++) {
       const candidateFeetY = minFeetY + Math.random() * (maxFeetY - minFeetY);
       const overlaps = zombies.some(
-        (z) => Math.abs((z.y + (z.height || z.size) * 0.44) - candidateFeetY) < 26
+        (z) => Math.abs((z.y + (z.height || z.size) * 0.44) - candidateFeetY) < 34
       );
       if (!overlaps) {
         bestFeetY = candidateFeetY;
         break;
       }
     }
+
+    // Рост взрослого стоящего зомби пропорционален бабке в кресле + лёгкая перспектива по глубине дорожки
+    const depthRatio = Math.max(
+      0,
+      Math.min(1, (bestFeetY - pathBounds.topY) / Math.max(1, pathBounds.bottomY - pathBounds.topY))
+    );
+    const persp = 0.86 + depthRatio * 0.18;
+    const height = Math.round(granny.height * 0.90 * persp);
+    const width = Math.round(height * 0.65);
     const bestY = bestFeetY - height * 0.44;
 
     const maxHp = Math.max(4, Math.round(calcZombieMaxHp() * zt.hpMult));
