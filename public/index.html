@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Бабки против Зомби — Кликер</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Экран авторизации / регистрации -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <span class="logo-badge">🧶 VS 🧟</span>
+        <h1>Бабки против Зомби</h1>
+        <p class="auth-subtitle">Войди или создай аккаунт, чтобы прогресс сохранялся на всех устройствах</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-tab="login">Вход</button>
+        <button type="button" class="auth-tab" data-tab="register">Регистрация</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" autocomplete="on">
+        <div class="input-group">
+          <label for="auth-username">Логин</label>
+          <input
+            id="auth-username"
+            name="username"
+            type="text"
+            placeholder="Например: Babka777"
+            minlength="3"
+            maxlength="24"
+            required
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="input-group">
+          <label for="auth-password">Пароль</label>
+          <input
+            id="auth-password"
+            name="password"
+            type="password"
+            placeholder="Минимум 4 символа"
+            minlength="4"
+            maxlength="64"
+            required
+            autocomplete="current-password"
+          />
+        </div>
+
+        <div id="auth-error" class="auth-error hidden"></div>
+
+        <button id="auth-submit" type="submit" class="btn-primary">Войти в игру</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Игровой экран -->
+  <div id="game-screen" class="game-screen hidden">
+    <!-- Верхняя панель HUD -->
+    <header class="hud-top">
+      <div class="hud-left">
+        <div class="player-pill">
+          <span class="player-dot"></span>
+          <span id="hud-username">Игрок</span>
+        </div>
+        <span id="save-status" class="save-status">Сохранено ✓</span>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-box stat-coins" title="Монеты">
+          <span class="stat-icon">🪙</span>
+          <div>
+            <div class="stat-label">Монеты</div>
+            <div id="hud-coins" class="stat-value">0</div>
+          </div>
+        </div>
+
+        <div class="stat-box" title="Текущая волна">
+          <span class="stat-icon">🌊</span>
+          <div>
+            <div class="stat-label">Волна</div>
+            <div id="hud-wave" class="stat-value">1</div>
+          </div>
+        </div>
+
+        <div class="stat-box" title="Побеждено зомби">
+          <span class="stat-icon">💀</span>
+          <div>
+            <div class="stat-label">Зомби</div>
+            <div id="hud-kills" class="stat-value">0</div>
+          </div>
+        </div>
+
+        <div class="stat-box stat-damage" title="Урон за клик (с учётом комбо)">
+          <span class="stat-icon">🪡</span>
+          <div>
+            <div class="stat-label">Урон</div>
+            <div id="hud-damage" class="stat-value">1</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-shop" class="btn-secondary" type="button">🛒 Магазин</button>
+        <button id="btn-sound" class="btn-icon" type="button" title="Звук вкл/выкл">🔊</button>
+        <button id="btn-logout" class="btn-danger" type="button" title="Выйти из аккаунта">Выйти</button>
+      </div>
+    </header>
+
+    <!-- Полоска комбо-ярости -->
+    <div class="combo-bar-wrap">
+      <div class="combo-info">
+        <span id="combo-label">Ярость вязания: x1.0</span>
+        <span id="combo-hint">Кликай быстрее — спицы бьют сильнее!</span>
+      </div>
+      <div class="combo-track">
+        <div id="combo-fill" class="combo-fill" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- Игровая арена -->
+    <main class="arena-wrap">
+      <canvas id="game-canvas"></canvas>
+      <div class="arena-tip">Кликай по арене или прямо по чёрным квадратам (зомби), чтобы бабка метала спицы!</div>
+    </main>
+  </div>
+
+  <!-- Модальное окно магазина (заглушка для будущего обновления) -->
+  <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="shop-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>🛒 Магазин бабки</h2>
+        <button id="btn-close-shop" class="modal-close" type="button">✕</button>
+      </div>
+      <p class="shop-notice">
+        Система улучшений скоро появится! Твои монеты и статистика уже надёжно сохраняются на сервере.
+      </p>
+
+      <div class="shop-stats-grid">
+        <div class="mini-stat">
+          <span>Монеты в кошельке</span>
+          <strong id="shop-coins">0 🪙</strong>
+        </div>
+        <div class="mini-stat">
+          <span>Базовый урон спицы</span>
+          <strong id="shop-click-dmg">1</strong>
+        </div>
+        <div class="mini-stat">
+          <span>Всего кликов</span>
+          <strong id="shop-clicks">0</strong>
+        </div>
+        <div class="mini-stat">
+          <span>Всего заработано</span>
+          <strong id="shop-total-coins">0 🪙</strong>
+        </div>
+      </div>
+
+      <div class="shop-preview-list">
+        <div class="shop-item locked">
+          <div>
+            <div class="shop-item-title">🪡 Заточенные спицы</div>
+            <div class="shop-item-desc">+2 к базовому урону каждого клика</div>
+          </div>
+          <span class="badge-soon">Скоро</span>
+        </div>
+        <div class="shop-item locked">
+          <div>
+            <div class="shop-item-title">🧶 Клубок авто-стрельбы</div>
+            <div class="shop-item-desc">Бабка сама кидает спицы каждую секунду</div>
+          </div>
+          <span class="badge-soon">Скоро</span>
+        </div>
+        <div class="shop-item locked">
+          <div>
+            <div class="shop-item-title">☕ Горячий чай</div>
+            <div class="shop-item-desc">Комбо-множитель растёт быстрее и держится дольше</div>
+          </div>
+          <span class="badge-soon">Скоро</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/sprites.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/game.js"></script>
+</body>
+</html>
