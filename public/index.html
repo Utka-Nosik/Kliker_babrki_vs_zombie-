@@ -3,17 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Бабки против Зомби — Кликер</title>
+  <title>Бабки против Зомби — Дачная оборона</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Russo+One&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <!-- Экран авторизации / регистрации -->
   <div id="auth-screen" class="auth-screen">
     <div class="auth-card">
+      <div class="wood-rivet tl"></div>
+      <div class="wood-rivet tr"></div>
+      <div class="wood-rivet bl"></div>
+      <div class="wood-rivet br"></div>
+
       <div class="auth-logo">
-        <span class="logo-badge">🧶 VS 🧟</span>
+        <div class="auth-granny-badge">
+          <img src="/assets/granny-idle.png" alt="Бабка" />
+        </div>
+        <span class="logo-badge">★ ДАЧНАЯ ОБОРОНА СССР ★</span>
         <h1>Бабки против Зомби</h1>
-        <p class="auth-subtitle">Войди или создай аккаунт, чтобы прогресс сохранялся на всех устройствах</p>
+        <p class="auth-subtitle">Войди или создай аккаунт, чтобы монеты и прогресс сохранялись на всех устройствах</p>
       </div>
 
       <div class="auth-tabs">
@@ -59,20 +70,25 @@
 
   <!-- Игровой экран -->
   <div id="game-screen" class="game-screen hidden">
-    <!-- Верхняя панель HUD -->
+    <!-- Верхняя панель HUD (деревянная доска в стиле PvZ × СССР) -->
     <header class="hud-top">
       <div class="hud-left">
-        <div class="player-pill">
-          <span class="player-dot"></span>
-          <span id="hud-username">Игрок</span>
+        <div class="hud-avatar-ring" title="Бабка на посту">
+          <img src="/assets/granny-idle.png" alt="Бабка" />
         </div>
-        <span id="save-status" class="save-status">Сохранено ✓</span>
+        <div class="hud-player-meta">
+          <div class="player-pill">
+            <span class="player-dot"></span>
+            <span id="hud-username">Игрок</span>
+          </div>
+          <span id="save-status" class="save-status">Сохранено ✓</span>
+        </div>
       </div>
 
       <div class="hud-stats">
         <div class="stat-box stat-hp" title="Здоровье бабки">
           <span class="stat-icon">❤️</span>
-          <div>
+          <div class="stat-text">
             <div class="stat-label">HP Бабки</div>
             <div id="hud-hp" class="stat-value">100 / 100</div>
           </div>
@@ -80,23 +96,23 @@
 
         <div class="stat-box stat-coins" title="Монеты">
           <span class="stat-icon">🪙</span>
-          <div>
+          <div class="stat-text">
             <div class="stat-label">Монеты</div>
             <div id="hud-coins" class="stat-value">0</div>
           </div>
         </div>
 
-        <div class="stat-box" title="Текущая волна">
-          <span class="stat-icon">🌊</span>
-          <div>
+        <div class="stat-box stat-wave" title="Текущая волна">
+          <span class="stat-icon">🚩</span>
+          <div class="stat-text">
             <div class="stat-label">Волна</div>
             <div id="hud-wave" class="stat-value">1</div>
           </div>
         </div>
 
-        <div class="stat-box" title="Побеждено зомби">
-          <span class="stat-icon">💀</span>
-          <div>
+        <div class="stat-box stat-kills" title="Побеждено зомби">
+          <span class="stat-icon">🧟</span>
+          <div class="stat-text">
             <div class="stat-label">Зомби</div>
             <div id="hud-kills" class="stat-value">0</div>
           </div>
@@ -104,7 +120,7 @@
 
         <div class="stat-box stat-damage" title="Урон за клик (с учётом комбо)">
           <span class="stat-icon">🪡</span>
-          <div>
+          <div class="stat-text">
             <div class="stat-label">Урон</div>
             <div id="hud-damage" class="stat-value">1</div>
           </div>
@@ -118,11 +134,11 @@
       </div>
     </header>
 
-    <!-- Полоска комбо-ярости -->
+    <!-- Полоска комбо-ярости (шкала как в PvZ) -->
     <div class="combo-bar-wrap">
       <div class="combo-info">
         <span id="combo-label">Ярость вязания: x1.0</span>
-        <span id="combo-hint">Кликай быстрее — спицы бьют сильнее!</span>
+        <span id="combo-hint">Кликай быстрее — бабка злится, спицы бьют сильнее!</span>
       </div>
       <div class="combo-track">
         <div id="combo-fill" class="combo-fill" style="width: 0%"></div>
@@ -180,9 +196,11 @@
   <!-- Модальное окно магазина (заглушка для будущего обновления) -->
   <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" id="shop-backdrop"></div>
-    <div class="modal-content">
+    <div class="modal-content shop-card">
+      <div class="wood-rivet tl"></div>
+      <div class="wood-rivet tr"></div>
       <div class="modal-header">
-        <h2>🛒 Магазин бабки</h2>
+        <h2>🧺 Лавка Бабки (СССР)</h2>
         <button id="btn-close-shop" class="modal-close" type="button">✕</button>
       </div>
       <p class="shop-notice">
