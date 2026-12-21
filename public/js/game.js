@@ -21,6 +21,7 @@
   const comboFill = document.getElementById('combo-fill');
 
   const btnShop = document.getElementById('btn-shop');
+  const shopBadge = document.getElementById('shop-badge');
   const btnSound = document.getElementById('btn-sound');
   const btnLogout = document.getElementById('btn-logout');
 
@@ -29,8 +30,9 @@
   const btnCloseShop = document.getElementById('btn-close-shop');
   const shopCoins = document.getElementById('shop-coins');
   const shopClickDmg = document.getElementById('shop-click-dmg');
+  const shopAutoDps = document.getElementById('shop-auto-dps');
   const shopClicks = document.getElementById('shop-clicks');
-  const shopTotalCoins = document.getElementById('shop-total-coins');
+  const shopItemsList = document.getElementById('shop-items-list');
 
   const gameoverModal = document.getElementById('gameover-modal');
   const goWave = document.getElementById('go-wave');
@@ -124,6 +126,10 @@
   function sfxGameOver() {
     playTone(260, 75, 0.55, 'sawtooth', 0.08);
   }
+  function sfxBuy() {
+    playTone(620, 940, 0.08, 'triangle', 0.07);
+    setTimeout(() => playTone(940, 1260, 0.1, 'sine', 0.06), 75);
+  }
 
   // ===== Состояние авторизации =====
   let authMode = 'login';
@@ -193,6 +199,230 @@
   // Система комбо: чем чаще кликаешь — тем выше множитель урона!
   let comboEnergy = 0; // 0..100
   let clickTimestamps = [];
+  let autoShootTimer = 0;
+
+  // ===== Балансные улучшения в Лавке Бабки =====
+  const UPGRADE_DEFS = [
+    {
+      id: 'sharp_needles',
+      icon: '🪡',
+      title: 'Заточенные спицы',
+      baseCost: 15,
+      growth: 1.48,
+      maxLevel: 50,
+      describe: (lvl) =>
+        `+2 к базовому урону каждого клика (сейчас базовый урон: ${1 + lvl * 2})`,
+    },
+    {
+      id: 'auto_yarn',
+      icon: '🧶',
+      title: 'Клубок авто-стрельбы',
+      baseCost: 40,
+      growth: 1.55,
+      maxLevel: 25,
+      describe: (lvl) =>
+        lvl === 0
+          ? 'Бабка сама запускает спицы в ближайшего зомби каждую секунду'
+          : `Авто-спицы: ${getAutoFireRate(lvl).toFixed(1)} выстр./сек по ${getAutoNeedleDamage(lvl)} урона`,
+    },
+    {
+      id: 'hot_tea',
+      icon: '☕',
+      title: 'Горячий чай с малиной',
+      baseCost: 55,
+      growth: 1.65,
+      maxLevel: 8,
+      describe: (lvl) =>
+        `Ярость растёт быстрее и держится дольше, макс. комбо: x${(4 + lvl * 0.5).toFixed(1)} → x${(4 + (lvl + 1) * 0.5).toFixed(1)}`,
+    },
+    {
+      id: 'heavy_needles',
+      icon: '🥿',
+      title: 'Тяжёлые спицы',
+      baseCost: 45,
+      growth: 1.6,
+      maxLevel: 10,
+      describe: (lvl) =>
+        `Отталкивает зомби сильнее при попадании (+${lvl * 4} → +${(lvl + 1) * 4} отброс)`,
+    },
+    {
+      id: 'piggy_bank',
+      icon: '🪙',
+      title: 'Бабушкина копилка',
+      baseCost: 65,
+      growth: 1.65,
+      maxLevel: 10,
+      describe: (lvl) =>
+        `+20% монет с каждого зомби (сейчас бонус: +${lvl * 20}%)`,
+    },
+    {
+      id: 'warm_shawl',
+      icon: '🧣',
+      title: 'Тёплая шаль',
+      baseCost: 35,
+      growth: 1.52,
+      maxLevel: 12,
+      describe: (lvl) =>
+        `+25 к макс. HP бабки и сразу лечит +35 HP (сейчас макс. HP: ${100 + lvl * 25})`,
+    },
+  ];
+
+  function getUpgradeLevel(id) {
+    return Math.max(0, Math.floor(Number((state.upgrades && state.upgrades[id]) || 0)));
+  }
+
+  function getUpgradeCost(def, lvl) {
+    return Math.round(def.baseCost * Math.pow(def.growth, lvl));
+  }
+
+  function getHealJamCost() {
+    return Math.round(20 + (state.wave - 1) * 5);
+  }
+
+  function getAutoFireRate(lvl = getUpgradeLevel('auto_yarn')) {
+    if (lvl <= 0) return 0;
+    return Math.min(7.5, 0.9 + (lvl - 1) * 0.42);
+  }
+
+  function getAutoNeedleDamage(lvl = getUpgradeLevel('auto_yarn')) {
+    if (lvl <= 0) return 0;
+    return Math.max(1, Math.round(lvl * 2 + state.clickDamage * 0.3));
+  }
+
+  function getCoinBonusMultiplier() {
+    return 1 + getUpgradeLevel('piggy_bank') * 0.2;
+  }
+
+  function getKnockbackBonus() {
+    return getUpgradeLevel('heavy_needles') * 4;
+  }
+
+  function applyUpgradeStats(healFromShawl = false) {
+    state.clickDamage = 1 + getUpgradeLevel('sharp_needles') * 2;
+    state.autoDamage = getAutoNeedleDamage();
+    const newMaxHp = 100 + getUpgradeLevel('warm_shawl') * 25;
+    granny.maxHp = newMaxHp;
+    if (healFromShawl) {
+      granny.hp = Math.min(granny.maxHp, granny.hp + 35);
+    } else if (granny.hp > granny.maxHp) {
+      granny.hp = granny.maxHp;
+    }
+  }
+
+  function hasAffordableUpgrade() {
+    for (const def of UPGRADE_DEFS) {
+      const lvl = getUpgradeLevel(def.id);
+      if (lvl < def.maxLevel && state.coins >= getUpgradeCost(def, lvl)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function buyUpgrade(id) {
+    const def = UPGRADE_DEFS.find((u) => u.id === id);
+    if (!def) return;
+    const lvl = getUpgradeLevel(id);
+    if (lvl >= def.maxLevel) return;
+
+    const cost = getUpgradeCost(def, lvl);
+    if (state.coins < cost) return;
+
+    state.coins -= cost;
+    if (!state.upgrades || typeof state.upgrades !== 'object') {
+      state.upgrades = {};
+    }
+    state.upgrades[id] = lvl + 1;
+
+    applyUpgradeStats(id === 'warm_shawl');
+    sfxBuy();
+    updateHUD();
+    renderShop();
+    markDirty(true);
+  }
+
+  function buyHealJam() {
+    const cost = getHealJamCost();
+    if (granny.hp >= granny.maxHp || state.coins < cost) return;
+    state.coins -= cost;
+    granny.hp = granny.maxHp;
+    sfxBuy();
+    floatingTexts.push({
+      x: granny.x,
+      y: granny.y - granny.height * 0.42,
+      text: `ПОЛНОЕ HP! ❤️`,
+      color: '#4ade80',
+      size: 20,
+      vy: -55,
+      life: 1.0,
+      maxLife: 1.0,
+    });
+    updateHUD();
+    renderShop();
+    markDirty(true);
+  }
+
+  function renderShop() {
+    if (!shopItemsList) return;
+    shopItemsList.innerHTML = '';
+
+    // 1. Расходник: банка малинового варенья (лечение до 100% HP)
+    const healCost = getHealJamCost();
+    const isFullHp = granny.hp >= granny.maxHp;
+    const healRow = document.createElement('div');
+    healRow.className = 'shop-item consumable';
+    healRow.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-head">
+          <span class="shop-item-title">🍓 Малиновое варенье</span>
+          <span class="shop-item-lvl">HP: ${Math.ceil(granny.hp)}/${granny.maxHp}</span>
+        </div>
+        <div class="shop-item-desc">Мгновенно восстанавливает здоровье бабки до 100%</div>
+      </div>
+    `;
+    const healBtn = document.createElement('button');
+    healBtn.type = 'button';
+    healBtn.className = 'btn-buy';
+    healBtn.textContent = isFullHp ? 'Полное HP' : `${healCost} 🪙`;
+    healBtn.disabled = isFullHp || state.coins < healCost;
+    healBtn.addEventListener('click', buyHealJam);
+    healRow.appendChild(healBtn);
+    shopItemsList.appendChild(healRow);
+
+    // 2. Постоянные улучшения
+    for (const def of UPGRADE_DEFS) {
+      const lvl = getUpgradeLevel(def.id);
+      const isMax = lvl >= def.maxLevel;
+      const cost = getUpgradeCost(def, lvl);
+
+      const row = document.createElement('div');
+      row.className = 'shop-item';
+      row.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-head">
+            <span class="shop-item-title">${def.icon} ${def.title}</span>
+            <span class="shop-item-lvl">Ур. ${lvl}/${def.maxLevel}</span>
+          </div>
+          <div class="shop-item-desc">${def.describe(lvl)}</div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-buy' + (isMax ? ' maxed' : '');
+      if (isMax) {
+        btn.textContent = 'МАКС.';
+        btn.disabled = true;
+      } else {
+        btn.textContent = `${cost.toLocaleString('ru-RU')} 🪙`;
+        btn.disabled = state.coins < cost;
+        btn.addEventListener('click', () => buyUpgrade(def.id));
+      }
+
+      row.appendChild(btn);
+      shopItemsList.appendChild(row);
+    }
+  }
 
   // Игровые сущности
   let zombies = [];
@@ -367,7 +597,8 @@
 
   // ===== Расчёт комбо и урона =====
   function getComboMultiplier() {
-    return 1 + (comboEnergy / 100) * 3;
+    const maxBonus = 3 + getUpgradeLevel('hot_tea') * 0.5;
+    return 1 + (comboEnergy / 100) * maxBonus;
   }
 
   function getCurrentClickDamage() {
@@ -391,11 +622,18 @@
     comboLabel.textContent = `Ярость вязания: x${mult.toFixed(1)}`;
     comboFill.style.width = `${Math.min(100, Math.round(comboEnergy))}%`;
 
+    if (shopBadge) {
+      shopBadge.classList.toggle('hidden', !hasAffordableUpgrade());
+    }
+
     if (!shopModal.classList.contains('hidden')) {
       shopCoins.textContent = `${state.coins.toLocaleString('ru-RU')} 🪙`;
       shopClickDmg.textContent = String(state.clickDamage);
-      shopClicks.textContent = state.totalClicks.toLocaleString('ru-RU');
-      shopTotalCoins.textContent = `${state.totalCoinsEarned.toLocaleString('ru-RU')} 🪙`;
+      if (shopAutoDps) {
+        const rate = getAutoFireRate();
+        shopAutoDps.textContent = rate > 0 ? `${rate.toFixed(1)}/с (${state.autoDamage})` : '0';
+      }
+      shopClicks.textContent = `${state.totalClicks.toLocaleString('ru-RU')} / ${state.totalCoinsEarned.toLocaleString('ru-RU')} 🪙`;
     }
   }
 
@@ -652,7 +890,9 @@
     clickTimestamps.push(now);
     clickTimestamps = clickTimestamps.filter((t) => now - t <= 2000);
 
-    comboEnergy = Math.min(100, comboEnergy + 11);
+    const teaLvl = getUpgradeLevel('hot_tea');
+    const comboGain = 11 * (1 + teaLvl * 0.16);
+    comboEnergy = Math.min(100, comboEnergy + comboGain);
     state.totalClicks += 1;
 
     // Запускаем злую анимацию атаки бабки на каждый клик!
@@ -706,14 +946,52 @@
     markDirty(false);
   }
 
+  function fireAutoNeedle() {
+    if (zombies.length === 0) return;
+    // Целимся в самого опасного (ближнего) зомби
+    let closest = zombies[0];
+    for (const z of zombies) {
+      if (z.x < closest.x) closest = z;
+    }
+
+    const startX = granny.x + granny.width * 0.28;
+    const startY = granny.y - granny.height * 0.08 + (Math.random() - 0.5) * 10;
+    const dx = closest.x - startX;
+    const dy = closest.y - startY;
+    const dist = Math.hypot(dx, dy) || 1;
+    const speed = 1040;
+
+    needles.push({
+      x: startX,
+      y: startY,
+      vx: (dx / dist) * speed,
+      vy: (dy / dist) * speed,
+      angle: Math.atan2(dy, dx),
+      targetId: closest.id,
+      damage: getAutoNeedleDamage(),
+      tipColor: '#facc15',
+      crit: false,
+      isAuto: true,
+    });
+
+    if (granny.attackTimer <= 0.05) {
+      granny.attackTimer = 0.22;
+      const cnt = Math.max(1, window.SPRITES.grannyAttackFrames.length);
+      granny.attackFrameIdx = (granny.attackFrameIdx + 1) % cnt;
+    }
+    granny.recoil = Math.max(granny.recoil, 4);
+    granny.shootFlash = Math.max(granny.shootFlash, 0.05);
+  }
+
   // ===== Попадание по зомби и выпадение монет =====
-  function damageZombie(zombie, damage, isCrit) {
+  function damageZombie(zombie, damage, isCrit, isAuto = false) {
     zombie.hp -= damage;
     zombie.hitFlash = 0.14;
-    zombie.shake = 7;
+    zombie.shake = isAuto ? 4 : 7;
 
-    // Небольшое отбрасывание зомби назад при попадании спицы!
-    const knockback = isCrit ? 15 : 8;
+    // Отбрасывание зомби назад при попадании спицы (усиливается улучшением «Тяжёлые спицы»!)
+    const baseKb = isAuto ? 4 : isCrit ? 15 : 8;
+    const knockback = baseKb + getKnockbackBonus() * (isAuto ? 0.5 : 1);
     zombie.x = Math.min(viewW - zombie.size * 0.4, zombie.x + knockback);
 
     floatingTexts.push({
@@ -791,7 +1069,7 @@
       });
     }
 
-    const totalReward = zombie.reward;
+    const totalReward = Math.max(2, Math.round(zombie.reward * getCoinBonusMultiplier()));
     const coinCount = Math.min(5, Math.max(2, Math.ceil(totalReward / 2)));
     const basePerCoin = Math.floor(totalReward / coinCount);
     let remainder = totalReward - basePerCoin * coinCount;
@@ -841,12 +1119,25 @@
 
   // ===== Игровой цикл (Update & Render) =====
   function update(dt) {
-    if (isGameOver) return;
+    if (isGameOver || !shopModal.classList.contains('hidden')) return;
 
     if (comboEnergy > 0) {
-      const decayRate = 24 + comboEnergy * 0.22;
+      const teaLvl = getUpgradeLevel('hot_tea');
+      const decayMult = Math.max(0.42, 1 - teaLvl * 0.08);
+      const decayRate = (24 + comboEnergy * 0.22) * decayMult;
       comboEnergy = Math.max(0, comboEnergy - decayRate * dt);
       updateHUD();
+    }
+
+    // Авто-стрельба спицами (улучшение «Клубок авто-стрельбы»)
+    const autoRate = getAutoFireRate();
+    if (autoRate > 0 && zombies.length > 0) {
+      autoShootTimer += dt;
+      const interval = 1 / autoRate;
+      if (autoShootTimer >= interval) {
+        autoShootTimer -= interval;
+        fireAutoNeedle();
+      }
     }
 
     // Таймеры анимации бабки
@@ -922,7 +1213,7 @@
 
       if (hit) {
         needles.splice(i, 1);
-        damageZombie(hit, n.damage, n.crit);
+        damageZombie(hit, n.damage, n.crit, !!n.isAuto);
         continue;
       }
 
@@ -1373,6 +1664,7 @@
   function openShop() {
     shopModal.classList.remove('hidden');
     updateHUD();
+    renderShop();
   }
 
   function closeShop() {
@@ -1415,9 +1707,11 @@
     state.wave = Math.max(1, Number(p.wave) || 1);
     state.clickDamage = Math.max(1, Number(p.clickDamage) || 1);
     state.autoDamage = Number(p.autoDamage) || 0;
-    state.upgrades = p.upgrades || {};
+    state.upgrades = p.upgrades && typeof p.upgrades === 'object' ? { ...p.upgrades } : {};
 
+    applyUpgradeStats(false);
     granny.hp = granny.maxHp;
+    autoShootTimer = 0;
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;

@@ -22,7 +22,7 @@
         <div class="auth-granny-badge">
           <img src="/assets/granny-idle.png" alt="Бабка" />
         </div>
-        <span class="logo-badge">★ ДАЧНАЯ ОБОРОНА СССР ★</span>
+        <span class="logo-badge">★ ДАЧНАЯ ОБОРОНА ★</span>
         <h1>Бабки против Зомби</h1>
         <p class="auth-subtitle">Войди или создай аккаунт, чтобы монеты и прогресс сохранялись на всех устройствах</p>
       </div>
@@ -128,7 +128,9 @@
       </div>
 
       <div class="hud-actions">
-        <button id="btn-shop" class="btn-secondary" type="button">🛒 Магазин</button>
+        <button id="btn-shop" class="btn-secondary" type="button">
+          🛒 Магазин <span id="shop-badge" class="shop-badge hidden">!</span>
+        </button>
         <button id="btn-sound" class="btn-icon" type="button" title="Звук вкл/выкл">🔊</button>
         <button id="btn-logout" class="btn-danger" type="button" title="Выйти из аккаунта">Выйти</button>
       </div>
@@ -200,22 +202,19 @@
     </div>
   </div>
 
-  <!-- Модальное окно магазина (заглушка для будущего обновления) -->
+  <!-- Модальное окно магазина улучшений (Лавка Бабки) -->
   <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" id="shop-backdrop"></div>
     <div class="modal-content shop-card">
       <div class="wood-rivet tl"></div>
       <div class="wood-rivet tr"></div>
       <div class="modal-header">
-        <h2>🧺 Лавка Бабки (СССР)</h2>
+        <h2>🧺 Лавка Бабки</h2>
         <button id="btn-close-shop" class="modal-close" type="button">✕</button>
       </div>
-      <p class="shop-notice">
-        Система улучшений скоро появится! Твои монеты и статистика уже надёжно сохраняются на сервере.
-      </p>
 
       <div class="shop-stats-grid">
-        <div class="mini-stat">
+        <div class="mini-stat mini-stat-coins">
           <span>Монеты в кошельке</span>
           <strong id="shop-coins">0 🪙</strong>
         </div>
@@ -224,38 +223,16 @@
           <strong id="shop-click-dmg">1</strong>
         </div>
         <div class="mini-stat">
-          <span>Всего кликов</span>
-          <strong id="shop-clicks">0</strong>
+          <span>Авто-выстрелы/сек</span>
+          <strong id="shop-auto-dps">0</strong>
         </div>
         <div class="mini-stat">
-          <span>Всего заработано</span>
-          <strong id="shop-total-coins">0 🪙</strong>
+          <span>Всего кликов / монет</span>
+          <strong id="shop-clicks">0</strong>
         </div>
       </div>
 
-      <div class="shop-preview-list">
-        <div class="shop-item locked">
-          <div>
-            <div class="shop-item-title">🪡 Заточенные спицы</div>
-            <div class="shop-item-desc">+2 к базовому урону каждого клика</div>
-          </div>
-          <span class="badge-soon">Скоро</span>
-        </div>
-        <div class="shop-item locked">
-          <div>
-            <div class="shop-item-title">🧶 Клубок авто-стрельбы</div>
-            <div class="shop-item-desc">Бабка сама кидает спицы каждую секунду</div>
-          </div>
-          <span class="badge-soon">Скоро</span>
-        </div>
-        <div class="shop-item locked">
-          <div>
-            <div class="shop-item-title">☕ Горячий чай</div>
-            <div class="shop-item-desc">Комбо-множитель растёт быстрее и держится дольше</div>
-          </div>
-          <span class="badge-soon">Скоро</span>
-        </div>
-      </div>
+      <div id="shop-items-list" class="shop-preview-list"></div>
     </div>
   </div>
 
