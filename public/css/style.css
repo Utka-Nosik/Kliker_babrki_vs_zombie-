@@ -1,15 +1,15 @@
 :root {
-  --bg-dark: #111622;
-  --bg-panel: #192133;
-  --bg-panel-2: #222d44;
-  --border: rgba(255, 255, 255, 0.1);
-  --text: #f3f6fc;
-  --text-muted: #9aa7c2;
-  --accent: #f59e0b;
-  --accent-hover: #fbbf24;
-  --primary: #3b82f6;
-  --primary-hover: #60a5fa;
-  --danger: #ef4444;
+  --bg-dark: #1c1712;
+  --bg-panel: #272019;
+  --bg-panel-2: #342b22;
+  --border: rgba(255, 228, 181, 0.16);
+  --text: #fdf6e9;
+  --text-muted: #cbbba3;
+  --accent: #e59a24;
+  --accent-hover: #f7b844;
+  --primary: #d97706;
+  --primary-hover: #f59e0b;
+  --danger: #dc2626;
   --success: #22c55e;
 }
 
@@ -195,8 +195,8 @@ html, body {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 16px;
-  background: rgba(17, 22, 34, 0.92);
-  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(44, 34, 24, 0.96) 0%, rgba(28, 22, 16, 0.96) 100%);
+  border-bottom: 2px solid rgba(217, 159, 67, 0.3);
   flex-wrap: wrap;
 }
 
@@ -332,7 +332,7 @@ html, body {
 /* Полоска комбо */
 .combo-bar-wrap {
   padding: 8px 16px 10px;
-  background: rgba(17, 22, 34, 0.72);
+  background: rgba(31, 24, 18, 0.9);
   border-bottom: 1px solid var(--border);
 }
 
@@ -387,15 +387,15 @@ html, body {
 
 .arena-tip {
   position: absolute;
-  bottom: 12px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(17, 22, 34, 0.76);
-  border: 1px solid var(--border);
+  background: rgba(28, 21, 15, 0.82);
+  border: 1px solid rgba(245, 195, 110, 0.35);
   padding: 6px 14px;
   border-radius: 999px;
   font-size: 12px;
-  color: var(--text-muted);
+  color: #f3e4cc;
   pointer-events: none;
   white-space: nowrap;
   max-width: 92%;

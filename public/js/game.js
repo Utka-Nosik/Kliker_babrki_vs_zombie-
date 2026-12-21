@@ -221,9 +221,34 @@
     attackTilt: 0,        // небольшой наклон кресла-качалки при броске
   };
 
-  // Размеры холста (в CSS-пикселях)
+  // Размеры холста (в CSS-пикселях) и геометрия дачной дорожки
   let viewW = 900;
   let viewH = 520;
+  let bgRect = { x: 0, y: 0, w: 900, h: 520 };
+  let pathBounds = { topY: 320, bottomY: 465 };
+
+  function computeDachaLayout() {
+    const bgImg = window.SPRITES.background;
+    const imgW = bgImg && bgImg.naturalWidth ? bgImg.naturalWidth : 1344;
+    const imgH = bgImg && bgImg.naturalHeight ? bgImg.naturalHeight : 756;
+
+    // Cover-масштабирование с привязкой к нижней дорожке и крыльцу слева
+    const scale = Math.max(viewW / imgW, viewH / imgH);
+    const drawW = imgW * scale;
+    const drawH = imgH * scale;
+    const drawX = (viewW - drawW) * 0.22; // сохраняем крыльцо дома слева
+    const drawY = viewH - drawH;          // привязываем к низу, чтобы дорожка всегда была в кадре
+
+    bgRect = { x: drawX, y: drawY, w: drawW, h: drawH };
+
+    // На иллюстрации кирпично-земляная дорожка занимает примерно 65%..90% высоты
+    const topY = Math.max(viewH * 0.52, drawY + drawH * 0.66);
+    const bottomY = Math.min(viewH - 22, drawY + drawH * 0.90);
+    pathBounds = {
+      topY,
+      bottomY: Math.max(topY + 40, bottomY),
+    };
+  }
 
   function resizeCanvas() {
     const wrap = canvas.parentElement;
@@ -237,12 +262,24 @@
     canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Позиционируем бабку слева по центру высоты
-    const scale = viewW < 600 ? 0.68 : viewW < 900 ? 0.85 : 1;
+    computeDachaLayout();
+
+    // Позиционируем бабку во дворе у крыльца дома (слева у начала дорожки)
+    const scale = viewW < 600 ? 0.64 : viewW < 900 ? 0.82 : 1;
     granny.width = Math.round(176 * scale);
     granny.height = Math.round(234 * scale);
-    granny.x = Math.max(granny.width * 0.56, Math.min(155, viewW * 0.16));
-    granny.y = viewH * 0.56;
+    granny.x = Math.max(granny.width * 0.52, Math.min(viewW * 0.20, bgRect.x + bgRect.w * 0.21));
+
+    const grannyFeetY = pathBounds.topY + (pathBounds.bottomY - pathBounds.topY) * 0.58;
+    granny.y = grannyFeetY - granny.height * 0.45;
+
+    // Удерживаем уже идущих зомби на дачной дорожке при изменении размера окна
+    for (const z of zombies) {
+      const zh = z.height || z.size;
+      const minCenterY = pathBounds.topY + 8 - zh * 0.44;
+      const maxCenterY = pathBounds.bottomY - 6 - zh * 0.44;
+      z.y = Math.max(minCenterY, Math.min(maxCenterY, z.y));
+    }
   }
 
   window.addEventListener('resize', resizeCanvas);
@@ -500,17 +537,21 @@
     const width = Math.round(height * 0.65);
     const zt = pickZombieType();
 
-    const minY = Math.max(115, viewH * 0.30);
-    const maxY = Math.max(minY + 20, viewH - height * 0.56);
-    let bestY = minY + Math.random() * (maxY - minY);
+    // Зомби идут строго ногами по кирпично-земляной дачной дорожке!
+    const minFeetY = pathBounds.topY + 10;
+    const maxFeetY = Math.max(minFeetY + 12, pathBounds.bottomY - 6);
+    let bestFeetY = minFeetY + Math.random() * (maxFeetY - minFeetY);
     for (let tries = 0; tries < 6; tries++) {
-      const candidateY = minY + Math.random() * (maxY - minY);
-      const overlaps = zombies.some((z) => Math.abs(z.y - candidateY) < height * 0.55);
+      const candidateFeetY = minFeetY + Math.random() * (maxFeetY - minFeetY);
+      const overlaps = zombies.some(
+        (z) => Math.abs((z.y + (z.height || z.size) * 0.44) - candidateFeetY) < 26
+      );
       if (!overlaps) {
-        bestY = candidateY;
+        bestFeetY = candidateFeetY;
         break;
       }
     }
+    const bestY = bestFeetY - height * 0.44;
 
     const maxHp = Math.max(4, Math.round(calcZombieMaxHp() * zt.hpMult));
     const baseSpeed = 42 + Math.min(34, (state.wave - 1) * 3.2) + Math.random() * 14;
@@ -814,10 +855,11 @@
       if (z.x > stopX) {
         z.isAttacking = false;
         z.x = Math.max(stopX, z.x - z.speed * dt);
-        // Потихоньку стягиваются к высоте бабки, когда подходят близко
-        if (z.x < grannyEdgeX + 180) {
-          const dy = granny.y - z.y;
-          z.y += Math.sign(dy) * Math.min(Math.abs(dy), 32 * dt);
+        // Когда подходят к двору бабки — плавно сворачивают к её крыльцу, не сходя с дорожки
+        if (z.x < grannyEdgeX + 170) {
+          const targetCenterY = (granny.y + granny.height * 0.44) - (z.height || z.size) * 0.44;
+          const dy = targetCenterY - z.y;
+          z.y += Math.sign(dy) * Math.min(Math.abs(dy), 26 * dt);
         }
       } else {
         // Зомби подошёл слишком близко — начинает бить бабку!
@@ -937,47 +979,37 @@
 
   function drawBackground() {
     if (window.SPRITES.background) {
-      ctx.drawImage(window.SPRITES.background, 0, 0, viewW, viewH);
+      computeDachaLayout();
+      ctx.drawImage(
+        window.SPRITES.background,
+        bgRect.x,
+        bgRect.y,
+        bgRect.w,
+        bgRect.h
+      );
+
+      // Мягкая красная подсветка у двора бабки, только когда зомби уже вплотную атакует
+      if (zombies.some((z) => z.isAttacking)) {
+        const dangerX = granny.x + granny.width * 0.42;
+        ctx.save();
+        const warnGrad = ctx.createLinearGradient(dangerX - 30, 0, dangerX + 35, 0);
+        warnGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+        warnGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.22)');
+        warnGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = warnGrad;
+        ctx.fillRect(dangerX - 30, pathBounds.topY - 20, 65, pathBounds.bottomY - pathBounds.topY + 30);
+        ctx.restore();
+      }
       return;
     }
 
+    // Фоллбэк, пока загружается фон дачи
     const grad = ctx.createLinearGradient(0, 0, 0, viewH);
-    grad.addColorStop(0, '#2e3c54');
-    grad.addColorStop(0.55, '#3b4e47');
-    grad.addColorStop(1, '#2b3b34');
+    grad.addColorStop(0, '#c8a97e');
+    grad.addColorStop(0.55, '#6b8c4e');
+    grad.addColorStop(1, '#8c6239');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, viewW, viewH);
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-    ctx.lineWidth = 1;
-    const cell = 64;
-    for (let x = 0; x < viewW; x += cell) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, viewH);
-      ctx.stroke();
-    }
-    for (let y = 0; y < viewH; y += cell) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(viewW, y);
-      ctx.stroke();
-    }
-
-    // Опасная зона перед бабкой (если зомби сюда дойдёт — начнёт бить!)
-    const dangerX = granny.x + granny.width * 0.44;
-    ctx.save();
-    ctx.setLineDash([8, 8]);
-    ctx.strokeStyle =
-      zombies.some((z) => z.isAttacking)
-        ? 'rgba(239, 68, 68, 0.78)'
-        : 'rgba(245, 158, 11, 0.35)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(dangerX, 24);
-    ctx.lineTo(dangerX, viewH - 24);
-    ctx.stroke();
-    ctx.restore();
   }
 
   function getActiveGrannySprite() {
@@ -1082,10 +1114,14 @@
       ctx.fill();
     }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 11px "Segoe UI", sans-serif';
+    ctx.font = '800 12px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`❤️ ${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`, gx, barY - 4);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+    const hpText = `❤️ ${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`;
+    ctx.strokeText(hpText, gx, barY - 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(hpText, gx, barY - 4);
   }
 
   function drawZombies() {
@@ -1153,11 +1189,15 @@
         ctx.fill();
       }
 
-      ctx.font = '700 11px "Segoe UI", sans-serif';
+      ctx.font = '800 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = z.badgeColor || '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
       const label = z.type === 'scammer' ? `${z.name} (x2🪙)` : z.name;
-      ctx.fillText(`${label} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`, zx, barY - 4);
+      const fullLabel = `${label} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`;
+      ctx.strokeText(fullLabel, zx, barY - 4);
+      ctx.fillStyle = z.badgeColor || '#ffffff';
+      ctx.fillText(fullLabel, zx, barY - 4);
     }
   }
 

@@ -25,7 +25,7 @@ window.SPRITE_PATHS = {
   },
   needle: null,      // '/assets/needle.png'
   coin: null,        // '/assets/coin.png'
-  background: null,  // '/assets/bg.png'
+  background: '/assets/bg-dacha.jpg',
 };
 
 window.SPRITES = {
