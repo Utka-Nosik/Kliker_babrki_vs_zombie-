@@ -26,6 +26,7 @@
   const btnShop = document.getElementById('btn-shop');
   const shopBadge = document.getElementById('shop-badge');
   const btnSound = document.getElementById('btn-sound');
+  const btnFullscreen = document.getElementById('btn-fullscreen');
   const btnLogout = document.getElementById('btn-logout');
 
   const shopModal = document.getElementById('shop-modal');
@@ -1184,8 +1185,9 @@
     bgRect = { x: drawX, y: drawY, w: drawW, h: drawH };
 
     // На иллюстрации кирпично-земляная дорожка занимает примерно 65%..90% высоты
-    const topY = Math.max(viewH * (viewW < 640 ? 0.56 : 0.52), drawY + drawH * 0.66);
-    const bottomY = Math.min(viewH - 18, drawY + drawH * 0.90);
+    const minPathRatio = viewH < 340 ? 0.42 : viewW < 640 ? 0.56 : 0.52;
+    const topY = Math.max(viewH * minPathRatio, drawY + drawH * 0.66);
+    const bottomY = Math.min(viewH - 16, drawY + drawH * 0.90);
     pathBounds = {
       topY,
       bottomY: Math.max(topY + 48, bottomY),
@@ -1236,9 +1238,10 @@
       ? Math.min(viewW * 0.39, granny.x + granny.width * 0.60)
       : granny.x + granny.width * 0.68;
 
+    const isShortLandscape = viewH < 340 && viewW > viewH;
     const slotCoords = [
-      { x: backX, feetY: pathBounds.topY + pathH * 0.20 },
-      { x: backX + (isCompact ? 8 : 16), feetY: pathBounds.topY + pathH * 0.94 },
+      { x: backX - (isShortLandscape ? 16 : 0), feetY: pathBounds.topY + pathH * 0.18 },
+      { x: backX + (isShortLandscape ? 26 : isCompact ? 8 : 16), feetY: pathBounds.topY + pathH * 0.94 },
       { x: frontUpperX, feetY: pathBounds.topY + pathH * 0.04 },
       { x: frontLowerX, feetY: pathBounds.topY + pathH * 1.02 },
     ];
@@ -2253,13 +2256,24 @@
     if (dealtAny && !announcedBarrages.has(r.barrageId)) {
       announcedBarrages.add(r.barrageId);
       if (announcedBarrages.size > 40) announcedBarrages.clear();
+      const shoutText = viewW < 480 ? 'РОССИЯ МАТУШКА!!!' : 'РоСССИИИИИИИИИЯЯЯЯЯЯЯЯЯЯЯ МАТУШКААААААААА!';
+      const shoutSize = viewW < 480 ? 15 : viewW < 920 ? 16 : 22;
+      ctx.save();
+      ctx.font = `800 ${shoutSize}px "Segoe UI", sans-serif`;
+      const halfTextW = ctx.measureText(shoutText).width / 2 + 16;
+      ctx.restore();
+      const safeX =
+        halfTextW * 2 >= viewW
+          ? viewW / 2
+          : Math.max(halfTextW, Math.min(viewW - halfTextW, r.targetX));
+
       floatingTexts.push({
-        x: Math.max(120, Math.min(viewW - 120, r.targetX)),
-        y: Math.max(78, r.targetY - 70),
-        text: viewW < 480 ? 'РОССИЯ МАТУШКА!!!' : 'РоСССИИИИИИИИИЯЯЯЯЯЯЯЯЯЯЯ МАТУШКААААААААА!',
+        x: safeX,
+        y: Math.max(58, r.targetY - 68),
+        text: shoutText,
         color: '#fef08a',
-        size: viewW < 480 ? 15 : viewW < 760 ? 17 : 22,
-        vy: -32,
+        size: shoutSize,
+        vy: -28,
         life: 1.65,
         maxLife: 1.65,
       });
@@ -3582,6 +3596,17 @@
     soundEnabled = !soundEnabled;
     btnSound.textContent = soundEnabled ? '🔊' : '🔇';
   });
+
+  if (btnFullscreen) {
+    btnFullscreen.addEventListener('click', () => {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+  }
 
   function openShop() {
     shopModal.classList.remove('hidden');

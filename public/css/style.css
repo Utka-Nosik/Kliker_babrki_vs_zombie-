@@ -1843,13 +1843,14 @@ html, body {
 /* Горизонтальный режим на телефоне (маленькая высота экрана) */
 @media (max-height: 500px) and (orientation: landscape) {
   .hud-top {
-    padding: 4px 10px;
-    gap: 6px;
+    padding: 4px 8px;
+    gap: 5px;
     flex-wrap: nowrap;
   }
 
   .hud-left {
     order: 1;
+    flex-shrink: 0;
   }
 
   .hud-stats {
@@ -1863,7 +1864,9 @@ html, body {
 
   .hud-actions {
     order: 3;
-    margin-left: 0;
+    margin-left: auto;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   .hud-avatar-ring,
@@ -1881,18 +1884,35 @@ html, body {
   }
 
   .stat-value {
-    font-size: 12px;
+    font-size: 11.5px;
+  }
+
+  .btn-wave-stop,
+  .btn-secondary,
+  .btn-danger {
+    padding: 5px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .btn-icon {
+    padding: 4px 7px;
+    font-size: 13px;
   }
 
   .combo-bar-wrap {
-    padding: 3px 10px 4px;
+    padding: 2px 8px 4px;
   }
 
   .combo-info {
     margin-bottom: 2px;
   }
 
+  #combo-label {
+    font-size: 10.5px;
+  }
+
   .combo-track {
-    height: 7px;
+    height: 6px;
   }
 }
