@@ -150,7 +150,7 @@
     <!-- Игровая арена -->
     <main class="arena-wrap">
       <canvas id="game-canvas"></canvas>
-      <div class="arena-tip">Кликай по арене или зомби, чтобы бабка злилась и кидала спицы — не дай им дойти до бабки!</div>
+      <div class="arena-tip">Кликай по зомби для атаки • Нажимай на слоты «+» во дворе, чтобы нанять бабок-помощниц!</div>
     </main>
   </div>
 
@@ -232,7 +232,26 @@
         </div>
       </div>
 
+      <div class="shop-tabs">
+        <button type="button" class="shop-tab active" data-shop-tab="upgrades">🪡 Улучшения</button>
+        <button type="button" class="shop-tab" data-shop-tab="allies">👵 Бабки-помощницы</button>
+      </div>
+
       <div id="shop-items-list" class="shop-preview-list"></div>
+    </div>
+  </div>
+
+  <!-- Быстрое окно найма / прокачки слота помощницы (в стиле Grow Castle) -->
+  <div id="slot-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="slot-backdrop"></div>
+    <div class="modal-content shop-card slot-card">
+      <div class="wood-rivet tl"></div>
+      <div class="wood-rivet tr"></div>
+      <div class="modal-header">
+        <h2 id="slot-modal-title">👵 Слот помощницы</h2>
+        <button id="btn-close-slot" class="modal-close" type="button">✕</button>
+      </div>
+      <div id="slot-modal-body" class="slot-modal-body"></div>
     </div>
   </div>
 

@@ -28,11 +28,18 @@
   const shopModal = document.getElementById('shop-modal');
   const shopBackdrop = document.getElementById('shop-backdrop');
   const btnCloseShop = document.getElementById('btn-close-shop');
+  const shopTabs = document.querySelectorAll('.shop-tab');
   const shopCoins = document.getElementById('shop-coins');
   const shopClickDmg = document.getElementById('shop-click-dmg');
   const shopAutoDps = document.getElementById('shop-auto-dps');
   const shopClicks = document.getElementById('shop-clicks');
   const shopItemsList = document.getElementById('shop-items-list');
+
+  const slotModal = document.getElementById('slot-modal');
+  const slotBackdrop = document.getElementById('slot-backdrop');
+  const btnCloseSlot = document.getElementById('btn-close-slot');
+  const slotModalTitle = document.getElementById('slot-modal-title');
+  const slotModalBody = document.getElementById('slot-modal-body');
 
   const gameoverModal = document.getElementById('gameover-modal');
   const goWave = document.getElementById('go-wave');
@@ -129,6 +136,10 @@
   function sfxBuy() {
     playTone(620, 940, 0.08, 'triangle', 0.07);
     setTimeout(() => playTone(940, 1260, 0.1, 'sine', 0.06), 75);
+  }
+  function sfxSteal() {
+    playTone(520, 210, 0.14, 'sawtooth', 0.065);
+    setTimeout(() => playTone(360, 150, 0.12, 'square', 0.05), 80);
   }
 
   // ===== Состояние авторизации =====
@@ -309,10 +320,236 @@
     }
   }
 
+  let shopActiveTab = 'upgrades';
+  let activeSlotId = null;
+
+  // ===== 4 слота бабок-помощниц в стиле Grow Castle =====
+  // (сейчас стоят аккуратные заглушки — спрайты легко подставляются в sprites.js -> allies)
+  const ALLY_DEFS = [
+    {
+      id: 'ally_0',
+      slotNum: 1,
+      icon: '🍳',
+      name: 'Бабка со сковородой',
+      role: 'Тяжёлый урон и отброс',
+      color: '#ea580c',
+      baseCost: 80,
+      growth: 1.55,
+      maxLevel: 20,
+      baseRate: 0.95,
+      ratePerLvl: 0.08,
+      baseDmg: 4,
+      dmgPerLvl: 3,
+      knockback: 18,
+      slowSec: 0,
+      priority: 'closest',
+      projectile: 'skillet',
+      desc: 'Кидает тяжёлые сковородки — большой урон и сильный отброс зомби назад.',
+    },
+    {
+      id: 'ally_1',
+      slotNum: 2,
+      icon: '🥒',
+      name: 'Бабка-Огородница',
+      role: 'Замедление врагов',
+      color: '#16a34a',
+      baseCost: 110,
+      growth: 1.58,
+      maxLevel: 20,
+      baseRate: 0.85,
+      ratePerLvl: 0.06,
+      baseDmg: 3,
+      dmgPerLvl: 2,
+      knockback: 6,
+      slowSec: 2.6,
+      priority: 'fastest',
+      projectile: 'pickle',
+      desc: 'Швыряет банки с огурцами — замедляет зомби на 35% (и их ходьбу, и удары!).',
+    },
+    {
+      id: 'ally_2',
+      slotNum: 3,
+      icon: '🧶',
+      name: 'Бабка-Скорострелка',
+      role: 'Быстрая стрельба',
+      color: '#9333ea',
+      baseCost: 160,
+      growth: 1.6,
+      maxLevel: 20,
+      baseRate: 2.1,
+      ratePerLvl: 0.14,
+      baseDmg: 2,
+      dmgPerLvl: 2,
+      knockback: 5,
+      slowSec: 0,
+      priority: 'closest',
+      projectile: 'yarn',
+      desc: 'Засыпает дорогу частыми клубками пряжи — стабильный высокий ДПС.',
+    },
+    {
+      id: 'ally_3',
+      slotNum: 4,
+      icon: '🥿',
+      name: 'Бабка-Снайпер',
+      role: 'Охотник на Мошенников и Врачей',
+      color: '#dc2626',
+      baseCost: 220,
+      growth: 1.62,
+      maxLevel: 20,
+      baseRate: 0.72,
+      ratePerLvl: 0.06,
+      baseDmg: 8,
+      dmgPerLvl: 5,
+      knockback: 10,
+      slowSec: 0,
+      priority: 'priority_threat',
+      projectile: 'slipper',
+      desc: 'Метко бьёт тапком в первую очередь по Мошенникам и Врачам с огромным уроном!',
+    },
+  ];
+
+  // Runtime-состояние позиций и таймеров слотов помощниц
+  const allyRuntime = ALLY_DEFS.map((def) => ({
+    id: def.id,
+    x: 90,
+    y: 300,
+    feetY: 360,
+    width: 80,
+    height: 120,
+    padW: 72,
+    padH: 26,
+    cooldown: 0.5 + Math.random() * 0.5,
+    recoil: 0,
+    hovered: false,
+  }));
+
+  function getAllyLevel(id) {
+    return getUpgradeLevel(id);
+  }
+
+  function getAllyCost(def, lvl) {
+    return Math.round(def.baseCost * Math.pow(def.growth, lvl));
+  }
+
+  function getAllyDamage(def, lvl) {
+    if (lvl <= 0) return 0;
+    return Math.round(def.baseDmg + (lvl - 1) * def.dmgPerLvl + state.clickDamage * 0.2);
+  }
+
+  function getAllyRate(def, lvl) {
+    if (lvl <= 0) return 0;
+    return Math.min(5.0, def.baseRate + (lvl - 1) * def.ratePerLvl);
+  }
+
+  function getTotalPassiveDps() {
+    let dps = getAutoFireRate() * getAutoNeedleDamage();
+    for (const def of ALLY_DEFS) {
+      const lvl = getAllyLevel(def.id);
+      if (lvl > 0) {
+        dps += getAllyRate(def, lvl) * getAllyDamage(def, lvl);
+      }
+    }
+    return dps;
+  }
+
+  function buyOrUpgradeAlly(id) {
+    const def = ALLY_DEFS.find((a) => a.id === id);
+    if (!def) return;
+    const lvl = getAllyLevel(id);
+    if (lvl >= def.maxLevel) return;
+
+    const cost = getAllyCost(def, lvl);
+    if (state.coins < cost) return;
+
+    state.coins -= cost;
+    if (!state.upgrades || typeof state.upgrades !== 'object') {
+      state.upgrades = {};
+    }
+    state.upgrades[id] = lvl + 1;
+
+    sfxBuy();
+    const rt = allyRuntime.find((r) => r.id === id);
+    if (rt) {
+      floatingTexts.push({
+        x: rt.x,
+        y: rt.y - rt.height * 0.45,
+        text: lvl === 0 ? `${def.icon} НАНЯТА!` : `${def.icon} УР. ${lvl + 1}!`,
+        color: '#fde047',
+        size: 18,
+        vy: -55,
+        life: 1.0,
+        maxLife: 1.0,
+      });
+    }
+
+    updateHUD();
+    if (!shopModal.classList.contains('hidden')) renderShop();
+    if (activeSlotId === id && !slotModal.classList.contains('hidden')) {
+      renderSlotModal(id);
+    }
+    markDirty(true);
+  }
+
+  function openSlotModal(id) {
+    activeSlotId = id;
+    renderSlotModal(id);
+    slotModal.classList.remove('hidden');
+  }
+
+  function closeSlotModal() {
+    activeSlotId = null;
+    slotModal.classList.add('hidden');
+  }
+
+  function renderSlotModal(id) {
+    const def = ALLY_DEFS.find((a) => a.id === id);
+    if (!def || !slotModalBody) return;
+    const lvl = getAllyLevel(id);
+    const isHired = lvl > 0;
+    const isMax = lvl >= def.maxLevel;
+    const cost = getAllyCost(def, lvl);
+    const curDmg = isHired ? getAllyDamage(def, lvl) : getAllyDamage(def, 1);
+    const curRate = isHired ? getAllyRate(def, lvl) : getAllyRate(def, 1);
+
+    slotModalTitle.textContent = `${def.icon} Слот #${def.slotNum}: ${def.name}`;
+    slotModalBody.innerHTML = `
+      <div class="slot-summary">
+        <span class="slot-summary-role">${def.role} • ${isHired ? `Уровень ${lvl}/${def.maxLevel}` : 'Свободное место'}</span>
+        <p>${def.desc}</p>
+        <div class="slot-summary-stats">
+          <span class="slot-stat-chip">⚔️ Урон: ${curDmg}</span>
+          <span class="slot-stat-chip">⚡ Скорость: ${curRate.toFixed(1)}/с</span>
+          <span class="slot-stat-chip">🪙 Кошелёк: ${state.coins.toLocaleString('ru-RU')}</span>
+        </div>
+      </div>
+    `;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-buy slot-action-btn' + (isMax ? ' maxed' : '');
+    if (isMax) {
+      btn.textContent = 'МАКСИМАЛЬНЫЙ УРОВЕНЬ';
+      btn.disabled = true;
+    } else {
+      btn.textContent = isHired
+        ? `Улучшить до ур. ${lvl + 1} (${cost.toLocaleString('ru-RU')} 🪙)`
+        : `Нанять на слот #${def.slotNum} (${cost.toLocaleString('ru-RU')} 🪙)`;
+      btn.disabled = state.coins < cost;
+      btn.addEventListener('click', () => buyOrUpgradeAlly(def.id));
+    }
+    slotModalBody.appendChild(btn);
+  }
+
   function hasAffordableUpgrade() {
     for (const def of UPGRADE_DEFS) {
       const lvl = getUpgradeLevel(def.id);
       if (lvl < def.maxLevel && state.coins >= getUpgradeCost(def, lvl)) {
+        return true;
+      }
+    }
+    for (const def of ALLY_DEFS) {
+      const lvl = getAllyLevel(def.id);
+      if (lvl < def.maxLevel && state.coins >= getAllyCost(def, lvl)) {
         return true;
       }
     }
@@ -366,6 +603,45 @@
     if (!shopItemsList) return;
     shopItemsList.innerHTML = '';
 
+    if (shopActiveTab === 'allies') {
+      for (const def of ALLY_DEFS) {
+        const lvl = getAllyLevel(def.id);
+        const isMax = lvl >= def.maxLevel;
+        const cost = getAllyCost(def, lvl);
+        const dmg = getAllyDamage(def, Math.max(1, lvl));
+        const rate = getAllyRate(def, Math.max(1, lvl));
+
+        const row = document.createElement('div');
+        row.className = 'shop-item';
+        row.innerHTML = `
+          <div class="shop-item-info">
+            <div class="shop-item-head">
+              <span class="shop-item-title">${def.icon} ${def.name}</span>
+              <span class="shop-item-lvl">${lvl === 0 ? `Слот #${def.slotNum}` : `Ур. ${lvl}/${def.maxLevel}`}</span>
+            </div>
+            <div class="shop-item-desc">${def.desc} (${dmg} ур., ${rate.toFixed(1)}/с)</div>
+          </div>
+        `;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-buy' + (isMax ? ' maxed' : '');
+        if (isMax) {
+          btn.textContent = 'МАКС.';
+          btn.disabled = true;
+        } else {
+          btn.textContent = lvl === 0 ? `Нанять ${cost.toLocaleString('ru-RU')} 🪙` : `${cost.toLocaleString('ru-RU')} 🪙`;
+          btn.disabled = state.coins < cost;
+          btn.addEventListener('click', () => buyOrUpgradeAlly(def.id));
+        }
+
+        row.appendChild(btn);
+        shopItemsList.appendChild(row);
+      }
+      return;
+    }
+
+    // Вкладка «Улучшения»
     // 1. Расходник: банка малинового варенья (лечение до 100% HP)
     const healCost = getHealJamCost();
     const isFullHp = granny.hp >= granny.maxHp;
@@ -428,6 +704,7 @@
   let zombies = [];
   let needles = [];
   let coins = [];
+  let stolenFx = [];
   let floatingTexts = [];
   let particles = [];
   let nextZombieId = 1;
@@ -494,33 +771,62 @@
 
     computeDachaLayout();
 
-    // Пропорциональный масштаб персонажей относительно дома и дорожки на фоне!
-    const idealGrannyH = Math.min(viewH * 0.58, Math.max(155, bgRect.h * 0.37));
+    // Чуть отдалённый масштаб (как в Grow Castle), чтобы во дворе свободно помещалась
+    // главная бабка и 4 слота для бабок-помощниц!
+    const idealGrannyH = Math.min(viewH * 0.43, Math.max(120, bgRect.h * 0.275));
     granny.height = Math.round(idealGrannyH);
     granny.width = Math.round(granny.height * 0.72);
 
-    // Ставим бабку у крыльца во дворе (чуть правее лавки и тазика, на краю кирпичной площадки)
-    granny.x = Math.max(
-      granny.width * 0.52,
-      Math.min(viewW * 0.24, bgRect.x + bgRect.w * 0.235)
-    );
+    const pathH = pathBounds.bottomY - pathBounds.topY;
 
-    const grannyFeetY = pathBounds.topY + (pathBounds.bottomY - pathBounds.topY) * 0.62;
+    // Главная бабка сидит в центре обороны своего двора (чуть правее слотов тыла)
+    granny.x = Math.max(
+      granny.width * 1.18,
+      Math.min(viewW * 0.275, bgRect.x + bgRect.w * 0.275)
+    );
+    const grannyFeetY = pathBounds.topY + pathH * 0.56;
     granny.y = grannyFeetY - granny.height * 0.45;
 
-    // Обновляем масштаб и позицию уже идущих зомби, чтобы пропорции совпадали с бабкой и калиткой
+    // Располагаем 4 слота помощниц вокруг главной бабки в стиле Grow Castle (все 4 полностью видны!)
+    const allyH = Math.round(granny.height * 0.78);
+    const allyW = Math.round(allyH * 0.68);
+    const backX = Math.max(allyW * 0.62, granny.x - granny.width * 1.02);
+    const frontUpperX = granny.x + granny.width * 0.86;
+    const frontLowerX = granny.x + granny.width * 0.68;
+
+    const slotCoords = [
+      { x: backX, feetY: pathBounds.topY + pathH * 0.24 },       // Слот 1: слева у крыльца
+      { x: backX + 16, feetY: pathBounds.topY + pathH * 0.94 },  // Слот 2: слева внизу у цветов
+      { x: frontUpperX, feetY: pathBounds.topY + pathH * 0.04 }, // Слот 3: сверху-справа у смородины
+      { x: frontLowerX, feetY: pathBounds.topY + pathH * 1.02 }, // Слот 4: снизу-справа у одуванчиков
+    ];
+
+    allyRuntime.forEach((rt, idx) => {
+      const sc = slotCoords[idx];
+      rt.x = sc.x;
+      rt.feetY = Math.min(viewH - 18, Math.max(pathBounds.topY - 8, sc.feetY));
+      rt.width = allyW;
+      rt.height = allyH;
+      rt.y = rt.feetY - allyH * 0.45;
+      rt.padW = Math.max(60, Math.round(allyW * 0.86));
+      rt.padH = Math.max(22, Math.round(allyW * 0.30));
+    });
+
+    // Обновляем масштаб уже идущих зомби (Контролёрша заметно крупнее и шире остальных!)
     for (const z of zombies) {
-      const baseZombieH = Math.round(granny.height * 0.90);
+      const zScale = z.scaleMult || 1.0;
+      const zAspect = z.aspectRatio || 0.65;
+      const baseZombieH = Math.round(granny.height * 0.92 * zScale);
       const depthRatio = Math.max(
         0,
-        Math.min(1, ((z.y + (z.height || baseZombieH) * 0.44) - pathBounds.topY) / Math.max(1, pathBounds.bottomY - pathBounds.topY))
+        Math.min(1, ((z.y + (z.height || baseZombieH) * 0.44) - pathBounds.topY) / Math.max(1, pathH))
       );
       const persp = 0.86 + depthRatio * 0.18;
       z.height = Math.round(baseZombieH * persp);
-      z.width = Math.round(z.height * 0.65);
+      z.width = Math.round(z.height * zAspect);
       z.size = z.width;
 
-      const minCenterY = pathBounds.topY + 12 - z.height * 0.44;
+      const minCenterY = pathBounds.topY + 10 - z.height * 0.44;
       const maxCenterY = pathBounds.bottomY - 6 - z.height * 0.44;
       z.y = Math.max(minCenterY, Math.min(maxCenterY, z.y));
     }
@@ -630,8 +936,8 @@
       shopCoins.textContent = `${state.coins.toLocaleString('ru-RU')} 🪙`;
       shopClickDmg.textContent = String(state.clickDamage);
       if (shopAutoDps) {
-        const rate = getAutoFireRate();
-        shopAutoDps.textContent = rate > 0 ? `${rate.toFixed(1)}/с (${state.autoDamage})` : '0';
+        const totalDps = getTotalPassiveDps();
+        shopAutoDps.textContent = totalDps > 0 ? `${Math.round(totalDps)}/сек` : '0';
       }
       shopClicks.textContent = `${state.totalClicks.toLocaleString('ru-RU')} / ${state.totalCoinsEarned.toLocaleString('ru-RU')} 🪙`;
     }
@@ -663,6 +969,7 @@
 
     zombies = [];
     needles = [];
+    stolenFx = [];
     particles = [];
     floatingTexts = [];
 
@@ -714,6 +1021,40 @@
     }
 
     sfxGrannyHurt();
+
+    // Особая сила Зомби-Мошенника: при КАЖДОЙ атаке крадёт золото у игрока!
+    if (attackerZombie && attackerZombie.type === 'scammer' && state.coins > 0) {
+      const stealAmt = Math.min(
+        state.coins,
+        Math.max(4, Math.round(state.coins * 0.08 + state.wave * 2))
+      );
+      if (stealAmt > 0) {
+        state.coins -= stealAmt;
+        attackerZombie.stolenCoins = (attackerZombie.stolenCoins || 0) + stealAmt;
+
+        stolenFx.push({
+          x: granny.x,
+          y: granny.y - granny.height * 0.2,
+          targetId: attackerZombie.id,
+          progress: 0,
+        });
+
+        floatingTexts.push({
+          x: attackerZombie.x,
+          y: attackerZombie.y - attackerZombie.height * 0.56,
+          text: `-${stealAmt} 🪙 УКРАЛ!`,
+          color: '#fbbf24',
+          size: 19,
+          vy: -72,
+          life: 1.05,
+          maxLife: 1.05,
+        });
+
+        sfxSteal();
+        markDirty(false);
+      }
+    }
+
     updateHUD();
 
     if (granny.hp <= 0) {
@@ -721,36 +1062,45 @@
     }
   }
 
-  // ===== Спавн зомби (3 уникальных типа со спрайтами) =====
+  // ===== Спавн зомби (3 уникальных типа со способностями) =====
   const ZOMBIE_TYPES = [
     {
       type: 'doctor',
-      name: 'Врач',
-      hpMult: 1.0,
+      name: 'Врач 💚',
+      hpMult: 1.05,
       speedMult: 1.0,
-      rewardMult: 1.0,
+      rewardMult: 1.1,
       dmgMult: 1.0,
-      weight: 40,
+      scaleMult: 1.0,
+      aspectRatio: 0.67,
+      knockbackResist: 0,
+      weight: 38,
       badgeColor: '#6ee7b7',
     },
     {
       type: 'controller',
-      name: 'Контролёр',
-      hpMult: 0.85,
-      speedMult: 1.32,
-      rewardMult: 1.2,
-      dmgMult: 1.0,
-      weight: 35,
+      name: 'Контролёрша 🚌',
+      hpMult: 1.95,        // Крупный крепкий танк!
+      speedMult: 0.74,     // Тяжёлая уверенная походка
+      rewardMult: 1.65,
+      dmgMult: 1.35,
+      scaleMult: 1.24,     // Заметно крупнее и шире обычных зомби!
+      aspectRatio: 0.92,
+      knockbackResist: 0.55, // Тяжёлая — отталкивается слабее!
+      weight: 32,
       badgeColor: '#93c5fd',
     },
     {
       type: 'scammer',
-      name: 'Мошенник',
-      hpMult: 1.35,
-      speedMult: 0.84,
-      rewardMult: 2.0,
-      dmgMult: 1.15,
-      weight: 25,
+      name: 'Мошенник 💼',
+      hpMult: 1.15,
+      speedMult: 1.12,     // Шустрый воришка — лучше убить первым!
+      rewardMult: 1.6,
+      dmgMult: 0.95,
+      scaleMult: 1.0,
+      aspectRatio: 0.64,
+      knockbackResist: 0,
+      weight: 30,
       badgeColor: '#fcd34d',
     },
   ];
@@ -801,14 +1151,14 @@
       }
     }
 
-    // Рост взрослого стоящего зомби пропорционален бабке в кресле + лёгкая перспектива по глубине дорожки
+    // Рост зомби пропорционален бабке + масштаб типа (Контролёрша крупная!) + перспектива по дорожке
     const depthRatio = Math.max(
       0,
       Math.min(1, (bestFeetY - pathBounds.topY) / Math.max(1, pathBounds.bottomY - pathBounds.topY))
     );
     const persp = 0.86 + depthRatio * 0.18;
-    const height = Math.round(granny.height * 0.90 * persp);
-    const width = Math.round(height * 0.65);
+    const height = Math.round(granny.height * 0.92 * (zt.scaleMult || 1.0) * persp);
+    const width = Math.round(height * (zt.aspectRatio || 0.65));
     const bestY = bestFeetY - height * 0.44;
 
     const maxHp = Math.max(4, Math.round(calcZombieMaxHp() * zt.hpMult));
@@ -819,17 +1169,24 @@
       type: zt.type,
       name: zt.name,
       badgeColor: zt.badgeColor,
+      scaleMult: zt.scaleMult || 1.0,
+      aspectRatio: zt.aspectRatio || 0.65,
+      knockbackResist: zt.knockbackResist || 0,
       x: viewW + width + extraOffset + Math.random() * 90,
       y: bestY,
       width,
       height,
-      size: width, // совместимость хитбокса
+      size: width,
       hp: maxHp,
       maxHp,
       reward: Math.max(2, Math.round(calcZombieCoinReward() * zt.rewardMult)),
       damage: Math.max(4, Math.round(calcZombieAttackDamage() * zt.dmgMult)),
       speed: baseSpeed * zt.speedMult,
       attackCooldown: 0.45,
+      healCooldown: 1.35,   // для Зомби-Врача (пассивное самолечение)
+      healFlash: 0,
+      stolenCoins: 0,       // для Зомби-Мошенника (украденное золото)
+      slowTimer: 0,         // замедление от Бабки-Огородницы
       lunge: 0,
       isAttacking: false,
       hitFlash: 0,
@@ -983,16 +1340,82 @@
     granny.shootFlash = Math.max(granny.shootFlash, 0.05);
   }
 
+  function pickAllyTarget(priority) {
+    if (zombies.length === 0) return null;
+    if (priority === 'priority_threat') {
+      // Снайпер в первую очередь охотится на Мошенников (чтобы не крали золото!), затем на Врачей!
+      const scammer = zombies
+        .filter((z) => z.type === 'scammer')
+        .sort((a, b) => a.x - b.x)[0];
+      if (scammer) return scammer;
+      const doctor = zombies
+        .filter((z) => z.type === 'doctor')
+        .sort((a, b) => a.x - b.x)[0];
+      if (doctor) return doctor;
+    } else if (priority === 'fastest') {
+      // Огородница сначала замедляет тех, кто ещё не замедлен и ближе к бабке
+      const unslowed = zombies
+        .filter((z) => (z.slowTimer || 0) <= 0.2)
+        .sort((a, b) => a.x - b.x)[0];
+      if (unslowed) return unslowed;
+    }
+
+    let closest = zombies[0];
+    for (const z of zombies) {
+      if (z.x < closest.x) closest = z;
+    }
+    return closest;
+  }
+
+  function fireAllyProjectile(def, rt, lvl) {
+    const target = pickAllyTarget(def.priority);
+    if (!target) return;
+
+    const startX = rt.x + rt.width * 0.25;
+    const startY = rt.y - rt.height * 0.08;
+    const dx = target.x - startX;
+    const dy = target.y - startY;
+    const dist = Math.hypot(dx, dy) || 1;
+    const speed = def.projectile === 'slipper' ? 1200 : def.projectile === 'skillet' ? 860 : 980;
+
+    needles.push({
+      x: startX,
+      y: startY,
+      vx: (dx / dist) * speed,
+      vy: (dy / dist) * speed,
+      angle: Math.atan2(dy, dx),
+      spin: 0,
+      targetId: target.id,
+      damage: getAllyDamage(def, lvl),
+      tipColor: def.color,
+      crit: def.projectile === 'slipper',
+      isAuto: true,
+      projectile: def.projectile,
+      extraKnockback: def.knockback || 0,
+      slowSec: def.slowSec || 0,
+    });
+
+    rt.recoil = 8;
+  }
+
   // ===== Попадание по зомби и выпадение монет =====
-  function damageZombie(zombie, damage, isCrit, isAuto = false) {
+  function damageZombie(zombie, damage, isCrit, isAuto = false, projOpts = null) {
     zombie.hp -= damage;
     zombie.hitFlash = 0.14;
     zombie.shake = isAuto ? 4 : 7;
 
-    // Отбрасывание зомби назад при попадании спицы (усиливается улучшением «Тяжёлые спицы»!)
-    const baseKb = isAuto ? 4 : isCrit ? 15 : 8;
-    const knockback = baseKb + getKnockbackBonus() * (isAuto ? 0.5 : 1);
-    zombie.x = Math.min(viewW - zombie.size * 0.4, zombie.x + knockback);
+    // Отбрасывание зомби назад (крупная Контролёрша сопротивляется отбросу на 55%!)
+    const baseKb = projOpts && projOpts.extraKnockback
+      ? projOpts.extraKnockback
+      : (isAuto ? 4 : isCrit ? 15 : 8);
+    const rawKb = baseKb + (isAuto ? getKnockbackBonus() * 0.45 : getKnockbackBonus());
+    const effectiveKb = rawKb * (1 - (zombie.knockbackResist || 0));
+    zombie.x = Math.min(viewW - zombie.size * 0.35, zombie.x + effectiveKb);
+
+    // Замедление от Бабки-Огородницы
+    if (projOpts && projOpts.slowSec > 0) {
+      zombie.slowTimer = Math.max(zombie.slowTimer || 0, projOpts.slowSec);
+    }
 
     floatingTexts.push({
       x: zombie.x + (Math.random() - 0.5) * 28,
@@ -1069,8 +1492,24 @@
       });
     }
 
-    const totalReward = Math.max(2, Math.round(zombie.reward * getCoinBonusMultiplier()));
-    const coinCount = Math.min(5, Math.max(2, Math.ceil(totalReward / 2)));
+    const baseReward = Math.max(2, Math.round(zombie.reward * getCoinBonusMultiplier()));
+    // Мошенник при смерти возвращает ТОЛЬКО ПОЛОВИНУ (50%) украденного золота!
+    const returnedStolen = zombie.stolenCoins > 0 ? Math.floor(zombie.stolenCoins / 2) : 0;
+    if (zombie.stolenCoins > 0) {
+      floatingTexts.push({
+        x: zombie.x,
+        y: zombie.y - (zombie.height || zombie.size) * 0.58,
+        text: `Возврат 50%: +${returnedStolen} 🪙`,
+        color: '#fde047',
+        size: 17,
+        vy: -55,
+        life: 1.35,
+        maxLife: 1.35,
+      });
+    }
+
+    const totalReward = baseReward + returnedStolen;
+    const coinCount = Math.min(6, Math.max(2, Math.ceil(totalReward / 2)));
     const basePerCoin = Math.floor(totalReward / coinCount);
     let remainder = totalReward - basePerCoin * coinCount;
 
@@ -1119,7 +1558,10 @@
 
   // ===== Игровой цикл (Update & Render) =====
   function update(dt) {
-    if (isGameOver || !shopModal.classList.contains('hidden')) return;
+    const isModalOpen =
+      !shopModal.classList.contains('hidden') ||
+      (slotModal && !slotModal.classList.contains('hidden'));
+    if (isGameOver || isModalOpen) return;
 
     if (comboEnergy > 0) {
       const teaLvl = getUpgradeLevel('hot_tea');
@@ -1129,7 +1571,7 @@
       updateHUD();
     }
 
-    // Авто-стрельба спицами (улучшение «Клубок авто-стрельбы»)
+    // Авто-стрельба главной бабки (улучшение «Клубок авто-стрельбы»)
     const autoRate = getAutoFireRate();
     if (autoRate > 0 && zombies.length > 0) {
       autoShootTimer += dt;
@@ -1137,6 +1579,22 @@
       if (autoShootTimer >= interval) {
         autoShootTimer -= interval;
         fireAutoNeedle();
+      }
+    }
+
+    // Пассивные атаки бабок-помощниц на слотах Grow Castle!
+    for (let i = 0; i < ALLY_DEFS.length; i++) {
+      const def = ALLY_DEFS[i];
+      const rt = allyRuntime[i];
+      if (rt.recoil > 0) rt.recoil = Math.max(0, rt.recoil - 55 * dt);
+
+      const lvl = getAllyLevel(def.id);
+      if (lvl > 0 && zombies.length > 0) {
+        rt.cooldown -= dt;
+        if (rt.cooldown <= 0) {
+          rt.cooldown = 1 / getAllyRate(def, lvl);
+          fireAllyProjectile(def, rt, lvl);
+        }
       }
     }
 
@@ -1158,24 +1616,61 @@
       }
     }
 
-    // Движение зомби прямо к бабке и атака вплотную!
-    const grannyEdgeX = granny.x + granny.width * 0.36;
+    // Движение зомби прямо к бабке, способности и атака вплотную!
+    const grannyEdgeX = granny.x + granny.width * 0.38;
     for (const z of zombies) {
-      const stopX = grannyEdgeX + z.size * 0.52;
+      const slowMult = z.slowTimer > 0 ? 0.65 : 1.0;
+      if (z.slowTimer > 0) z.slowTimer = Math.max(0, z.slowTimer - dt);
+      if (z.healFlash > 0) z.healFlash = Math.max(0, z.healFlash - dt);
+
+      // Особая сила Зомби-Врача: пассивно лечит сам себя!
+      if (z.type === 'doctor' && z.hp > 0 && z.hp < z.maxHp) {
+        z.healCooldown -= dt;
+        if (z.healCooldown <= 0) {
+          z.healCooldown = 1.35;
+          const healAmt = Math.max(1, Math.round(z.maxHp * 0.065));
+          z.hp = Math.min(z.maxHp, z.hp + healAmt);
+          z.healFlash = 0.28;
+
+          floatingTexts.push({
+            x: z.x + (Math.random() - 0.5) * 18,
+            y: z.y - (z.height || z.size) * 0.48,
+            text: `+${healAmt} 💚`,
+            color: '#4ade80',
+            size: 16,
+            vy: -48,
+            life: 0.8,
+            maxLife: 0.8,
+          });
+          for (let k = 0; k < 4; k++) {
+            particles.push({
+              x: z.x + (Math.random() - 0.5) * 34,
+              y: z.y + (Math.random() - 0.5) * 30,
+              vx: (Math.random() - 0.5) * 30,
+              vy: -55 - Math.random() * 40,
+              size: 5,
+              color: '#4ade80',
+              life: 0.5,
+              maxLife: 0.5,
+              isCross: true,
+            });
+          }
+        }
+      }
+
+      const stopX = grannyEdgeX + (z.width || z.size) * 0.45;
 
       if (z.x > stopX) {
         z.isAttacking = false;
-        z.x = Math.max(stopX, z.x - z.speed * dt);
-        // Когда подходят к двору бабки — плавно сворачивают к её крыльцу, не сходя с дорожки
-        if (z.x < grannyEdgeX + 170) {
+        z.x = Math.max(stopX, z.x - z.speed * slowMult * dt);
+        if (z.x < grannyEdgeX + 160) {
           const targetCenterY = (granny.y + granny.height * 0.44) - (z.height || z.size) * 0.44;
           const dy = targetCenterY - z.y;
-          z.y += Math.sign(dy) * Math.min(Math.abs(dy), 26 * dt);
+          z.y += Math.sign(dy) * Math.min(Math.abs(dy), 26 * slowMult * dt);
         }
       } else {
-        // Зомби подошёл слишком близко — начинает бить бабку!
         z.isAttacking = true;
-        z.attackCooldown -= dt;
+        z.attackCooldown -= dt * slowMult;
         if (z.attackCooldown <= 0) {
           z.attackCooldown = 1.05;
           z.lunge = 18;
@@ -1187,7 +1682,16 @@
       if (z.lunge > 0) z.lunge = Math.max(0, z.lunge - 90 * dt);
       if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
       if (z.shake > 0) z.shake = Math.max(0, z.shake - 45 * dt);
-      z.bobOffset += dt * (z.isAttacking ? 7.5 : 4.2);
+      z.bobOffset += dt * (z.isAttacking ? 7.5 : 4.2) * slowMult;
+    }
+
+    // Анимация украденных монет, летящих в чемодан Мошенника
+    for (let i = stolenFx.length - 1; i >= 0; i--) {
+      const fx = stolenFx[i];
+      fx.progress += dt * 3.2;
+      if (fx.progress >= 1) {
+        stolenFx.splice(i, 1);
+      }
     }
 
     // Полёт спиц
@@ -1211,9 +1715,10 @@
         }
       }
 
+      if (n.spin !== undefined) n.spin += dt * 14;
       if (hit) {
         needles.splice(i, 1);
-        damageZombie(hit, n.damage, n.crit, !!n.isAuto);
+        damageZombie(hit, n.damage, n.crit, !!n.isAuto, n);
         continue;
       }
 
@@ -1321,6 +1826,123 @@
     grad.addColorStop(1, '#8c6239');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, viewW, viewH);
+  }
+
+  function drawSingleAllySlot(i) {
+      const def = ALLY_DEFS[i];
+      const rt = allyRuntime[i];
+      const lvl = getAllyLevel(def.id);
+      const cost = getAllyCost(def, lvl);
+      const canAfford = lvl < def.maxLevel && state.coins >= cost;
+
+      // 1. Деревянная/золотая площадка-слот на земле
+      ctx.save();
+      ctx.fillStyle = lvl > 0 ? 'rgba(62, 34, 14, 0.55)' : 'rgba(42, 22, 9, 0.58)';
+      ctx.strokeStyle = rt.hovered
+        ? '#fde047'
+        : canAfford
+          ? '#86efac'
+          : 'rgba(255, 226, 155, 0.65)';
+      ctx.lineWidth = rt.hovered ? 3 : 2;
+      if (lvl === 0) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.ellipse(rt.x, rt.feetY, rt.padW * 0.54, rt.padH * 0.54, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      if (lvl === 0) {
+        const cx = rt.x;
+        const cy = rt.feetY - 18;
+        ctx.save();
+        ctx.fillStyle = canAfford ? '#4d9e1a' : '#6c431f';
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff9e6';
+        ctx.font = '900 20px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+', cx, cy + 1);
+
+        const tag = `${def.icon} ${cost}🪙`;
+        ctx.font = '800 11px "Segoe UI", sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(20, 10, 4, 0.85)';
+        ctx.strokeText(tag, cx, rt.feetY + 4);
+        ctx.fillStyle = canAfford ? '#fde047' : '#e8d4b4';
+        ctx.fillText(tag, cx, rt.feetY + 4);
+        ctx.restore();
+        return;
+      }
+
+      const ax = rt.x - rt.recoil;
+      const ay = rt.y;
+      const sprite = window.SPRITES.allies && window.SPRITES.allies[def.id];
+
+      if (sprite) {
+        const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
+        const drawH = rt.height;
+        const drawW = drawH * aspect;
+        ctx.drawImage(sprite, ax - drawW / 2, ay - drawH / 2, drawW, drawH);
+      } else {
+        const bw = rt.width * 0.72;
+        const bh = rt.height * 0.72;
+        ctx.save();
+        ctx.fillStyle = def.color;
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 3;
+        roundRect(ctx, ax - bw / 2, ay - bh / 2 + 8, bw, bh, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 246, 223, 0.92)';
+        roundRect(ctx, ax - bw / 2 + 5, ay - bh / 2 + 13, bw - 10, bh - 10, 10);
+        ctx.fill();
+
+        ctx.font = '26px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(def.icon, ax, ay + 2);
+
+        ctx.fillStyle = '#3b2008';
+        ctx.font = '800 10px "Segoe UI", sans-serif';
+        ctx.fillText(`БАБКА #${def.slotNum}`, ax, ay + bh * 0.28);
+        ctx.restore();
+      }
+
+      ctx.save();
+      const lvlTag = `Ур.${lvl}` + (canAfford ? ' ▲' : '');
+      ctx.font = '800 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(20, 10, 4, 0.9)';
+      ctx.strokeText(lvlTag, ax, rt.feetY + 4);
+      ctx.fillStyle = canAfford ? '#86efac' : '#ffe89e';
+      ctx.fillText(lvlTag, ax, rt.feetY + 4);
+      ctx.restore();
+  }
+
+  function drawDefenseSquad() {
+    // Рисуем главную бабку и 4 слота помощниц в правильном порядке глубины (по feetY)
+    const grannyFeetY = granny.y + granny.height * 0.45;
+    const drawList = [{ kind: 'granny', feetY: grannyFeetY }];
+    allyRuntime.forEach((rt, i) => {
+      drawList.push({ kind: 'ally', idx: i, feetY: rt.feetY });
+    });
+    drawList.sort((a, b) => a.feetY - b.feetY);
+
+    for (const item of drawList) {
+      if (item.kind === 'granny') {
+        drawGranny();
+      } else {
+        drawSingleAllySlot(item.idx);
+      }
+    }
   }
 
   function getActiveGrannySprite() {
@@ -1471,6 +2093,10 @@
 
         if (z.hitFlash > 0) {
           ctx.filter = 'brightness(1.35) sepia(0.4) hue-rotate(-35deg) saturate(2.1)';
+        } else if (z.healFlash > 0) {
+          ctx.filter = 'brightness(1.22) saturate(1.4) drop-shadow(0 0 8px #4ade80)';
+        } else if (z.slowTimer > 0) {
+          ctx.filter = 'hue-rotate(155deg) saturate(1.25) brightness(1.06)';
         }
         ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.filter = 'none';
@@ -1504,10 +2130,11 @@
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
-      const label = z.type === 'scammer' ? `${z.name} (x2🪙)` : z.name;
-      const fullLabel = `${label} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`;
+      const stolenPart = z.stolenCoins > 0 ? ` [-${z.stolenCoins}🪙]` : '';
+      const slowPart = z.slowTimer > 0 ? ' ❄️' : '';
+      const fullLabel = `${z.name}${stolenPart}${slowPart} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`;
       ctx.strokeText(fullLabel, zx, barY - 4);
-      ctx.fillStyle = z.badgeColor || '#ffffff';
+      ctx.fillStyle = z.stolenCoins > 0 ? '#fca5a5' : (z.badgeColor || '#ffffff');
       ctx.fillText(fullLabel, zx, barY - 4);
     }
   }
@@ -1516,6 +2143,54 @@
     for (const n of needles) {
       ctx.save();
       ctx.translate(n.x, n.y);
+
+      if (n.projectile === 'skillet') {
+        ctx.rotate(n.spin || 0);
+        ctx.fillStyle = '#1f2937';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.fillRect(6, -3, 14, 6);
+        ctx.beginPath();
+        ctx.arc(-2, 0, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#4b5563';
+        ctx.beginPath();
+        ctx.arc(-2, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
+      if (n.projectile === 'pickle') {
+        ctx.rotate(n.spin || 0);
+        ctx.fillStyle = '#4ade80';
+        ctx.strokeStyle = '#14532d';
+        ctx.lineWidth = 2;
+        roundRect(ctx, -8, -10, 16, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-6, -12, 12, 4);
+        ctx.restore();
+        continue;
+      }
+
+      if (n.projectile === 'slipper') {
+        ctx.rotate(n.spin || n.angle);
+        ctx.fillStyle = '#b91c1c';
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(-4, -5, 7, 10);
+        ctx.restore();
+        continue;
+      }
+
       ctx.rotate(n.angle);
 
       if (window.SPRITES.needle) {
@@ -1581,7 +2256,34 @@
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      if (p.isCross) {
+        const s = p.size;
+        ctx.fillRect(p.x - s * 0.25, p.y - s, s * 0.5, s * 2);
+        ctx.fillRect(p.x - s, p.y - s * 0.25, s * 2, s * 0.5);
+      } else {
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      }
+      ctx.restore();
+    }
+
+    // Летящие украденные монеты в чемодан Мошенника
+    for (const fx of stolenFx) {
+      const target = zombies.find((z) => z.id === fx.targetId);
+      const tx = target ? target.x : fx.x + 80;
+      const ty = target ? target.y : fx.y;
+      const t = fx.progress;
+      const cx = fx.x + (tx - fx.x) * t;
+      const cy = fx.y + (ty - fx.y) * t - Math.sin(t * Math.PI) * 55;
+
+      ctx.save();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
@@ -1628,7 +2330,7 @@
 
   function render() {
     drawBackground();
-    drawGranny();
+    drawDefenseSquad();
     drawZombies();
     drawCoins();
     drawNeedles();
@@ -1647,15 +2349,70 @@
     rafId = requestAnimationFrame(loop);
   }
 
+  // ===== Проверка клика/наведения на слоты помощниц (Grow Castle) =====
+  function findClickedAllySlot(x, y) {
+    for (let i = allyRuntime.length - 1; i >= 0; i--) {
+      const rt = allyRuntime[i];
+      const lvl = getAllyLevel(rt.id);
+      if (lvl === 0) {
+        // Хитбокс пустого слота (овал площадки + кнопка «+»)
+        if (Math.abs(x - rt.x) <= rt.padW * 0.6 && y >= rt.feetY - 40 && y <= rt.feetY + 18) {
+          return rt;
+        }
+      } else {
+        // Хитбокс нанятой бабки-помощницы
+        if (
+          Math.abs(x - rt.x) <= rt.width * 0.45 &&
+          y >= rt.y - rt.height * 0.48 &&
+          y <= rt.feetY + 14
+        ) {
+          return rt;
+        }
+      }
+    }
+    return null;
+  }
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!gameRunning || isGameOver) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const hitSlot = findClickedAllySlot(x, y);
+    allyRuntime.forEach((rt) => {
+      rt.hovered = hitSlot && rt.id === hitSlot.id;
+    });
+    canvas.style.cursor = hitSlot ? 'pointer' : 'crosshair';
+  });
+
   // ===== Обработка кликов / касаний по арене =====
   canvas.addEventListener('pointerdown', (e) => {
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    // Если кликнули по слоту бабки-помощницы — открываем найм/прокачку слота!
+    const clickedSlot = findClickedAllySlot(x, y);
+    if (clickedSlot) {
+      openSlotModal(clickedSlot.id);
+      return;
+    }
+
     shootNeedle(x, y);
   });
 
-  // ===== Кнопки HUD =====
+  // ===== Кнопки HUD и вкладок магазина =====
+  shopTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      shopTabs.forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      shopActiveTab = tab.dataset.shopTab || 'upgrades';
+      renderShop();
+    });
+  });
+
+  if (btnCloseSlot) btnCloseSlot.addEventListener('click', closeSlotModal);
+  if (slotBackdrop) slotBackdrop.addEventListener('click', closeSlotModal);
   btnSound.addEventListener('click', () => {
     soundEnabled = !soundEnabled;
     btnSound.textContent = soundEnabled ? '🔊' : '🔇';

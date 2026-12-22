@@ -1,14 +1,17 @@
 /**
  * Конфигурация спрайтов игры "Бабки против Зомби".
  *
- * Бабка:
+ * Бабка (главная):
  * - granny: спокойная стойка (вяжет в кресле)
- * - grannyAttack: кадры злой атаки (вырезаны с прозрачным фоном из видео)
+ * - grannyAttack: кадры злой атаки
+ *
+ * Бабки-помощницы (слоты в стиле Grow Castle — сейчас заглушки null):
+ * Когда скинешь свои спрайты помощниц, положи их в public/assets/ и укажи пути ниже!
  *
  * Зомби (3 вида):
- * - doctor: Зомби-Врач
- * - scammer: Зомби-Мошенник (даёт x2 монет!)
- * - controller: Зомби-Контролёр (быстрый!)
+ * - doctor: Зомби-Врач (пассивно лечит себя)
+ * - scammer: Зомби-Мошенник (крадёт золото при ударе, при смерти возвращает только 50% украденного)
+ * - controller: Зомби-Контролёрша (крупный женский танк с валидатором и билетами)
  */
 window.SPRITE_PATHS = {
   granny: '/assets/granny-idle.png',
@@ -18,6 +21,12 @@ window.SPRITE_PATHS = {
     '/assets/granny-attack-3.png',
     '/assets/granny-attack-4.png',
   ],
+  allies: {
+    ally_0: null, // '/assets/ally-0.png' — слот 1 (тяжёлый урон)
+    ally_1: null, // '/assets/ally-1.png' — слот 2 (замедление)
+    ally_2: null, // '/assets/ally-2.png' — слот 3 (скорострелка)
+    ally_3: null, // '/assets/ally-3.png' — слот 4 (снайпер по мошенникам/врачам)
+  },
   zombies: {
     doctor: '/assets/zombie-doctor.png',
     scammer: '/assets/zombie-scammer.png',
@@ -31,6 +40,12 @@ window.SPRITE_PATHS = {
 window.SPRITES = {
   granny: null,
   grannyAttackFrames: [],
+  allies: {
+    ally_0: null,
+    ally_1: null,
+    ally_2: null,
+    ally_3: null,
+  },
   zombies: {
     doctor: null,
     scammer: null,
@@ -57,13 +72,13 @@ window.SPRITES = {
       continue;
     }
 
-    if (key === 'zombies' && src && typeof src === 'object') {
-      for (const [zType, zSrc] of Object.entries(src)) {
-        if (!zSrc) continue;
+    if ((key === 'zombies' || key === 'allies') && src && typeof src === 'object') {
+      for (const [subKey, subSrc] of Object.entries(src)) {
+        if (!subSrc) continue;
         const img = new Image();
-        img.src = zSrc;
+        img.src = subSrc;
         img.onload = () => {
-          window.SPRITES.zombies[zType] = img;
+          window.SPRITES[key][subKey] = img;
         };
       }
       continue;
