@@ -121,6 +121,15 @@
   patriotkaUltAudio.preload = 'auto';
   let lastPatriotkaUltVoice = 0;
 
+  // Озвучка «Думала Сова» (полный диалог на карточке + «А я думала сова!» при выпуске совы)
+  const sovaDialogAudio = new Audio('/assets/sova-dialog.mp3');
+  sovaDialogAudio.volume = 0.85;
+  sovaDialogAudio.preload = 'auto';
+
+  const sovaUltAudio = new Audio('/assets/sova-ult.mp3');
+  sovaUltAudio.volume = 0.82;
+  sovaUltAudio.preload = 'auto';
+
   let lastVoiceTime = 0;
   let nextVoiceIdx = 0;
 
@@ -209,6 +218,10 @@
   }
   function sfxEnemyThrow() {
     playTone(460, 740, 0.11, 'sine', 0.055);
+  }
+  function sfxOwlSwoop() {
+    playTone(720, 340, 0.18, 'triangle', 0.065);
+    setTimeout(() => playTone(380, 610, 0.14, 'sine', 0.055), 110);
   }
   let noiseBuffer = null;
   function getNoiseBuffer(ac) {
@@ -570,6 +583,7 @@
   let rockets = [];
   let explosions = [];
   let scorchMarks = [];
+  let owls = [];
 
   // ===== Каталог уникальных бабок-помощниц (сильные, масштабируются до поздних волн!) =====
   const HERO_DEFS = [
@@ -612,6 +626,26 @@
         { time: 6500, wavePose: true },
       ],
       desc: 'Обрушивает с неба гигантские ракеты по всей толпе: сносит огромный урон + процент от макс. HP врагов и поджигает выживших зомби!',
+    },
+    {
+      id: 'hero_sova',
+      code: 7,
+      kind: 'owl',
+      iconKey: 'owl',
+      name: 'Думала Сова',
+      role: 'Сова уносит врагов',
+      color: '#9a3412',
+      baseCost: 260,
+      growth: 1.38,
+      maxLevel: 80,
+      previewImg: '/assets/sova-idle.png',
+      previewBuffImg: '/assets/sova-ult.png',
+      voiceAudio: sovaDialogAudio,
+      dialogue: [
+        { time: 0, wavePose: false },
+        { time: 3950, wavePose: true },
+      ],
+      desc: 'С криком «А я думала сова!» выпускает с неба боевых сов: обычного зомби сова хватает когтями и уносит вверх (мгновенная победа + монеты!), а БОССА жестоко клюёт и сносит крупный % от его макс. HP! На 10 и 22 ур. сов становится больше.',
     },
   ];
 
@@ -751,6 +785,19 @@
     return { cd, count, dmg, hpPct, radius };
   }
 
+  // Балансные параметры «Думала Сова» (1 -> 3 совы, крадёт обычных зомби вверх, по боссам наносит %HP + бонус!)
+  function getSovaStats(lvl) {
+    const safeLvl = Math.max(1, lvl);
+    const cd = Math.max(9.2, 14.5 - (safeLvl - 1) * 0.22);
+    const count = Math.min(3, 1 + (safeLvl >= 10 ? 1 : 0) + (safeLvl >= 22 ? 1 : 0));
+    const bossHpPct = Math.min(0.34, 0.18 + (safeLvl - 1) * 0.008);
+    const bossFlatDmg = Math.round(
+      (65 + safeLvl * 32) * Math.pow(1.25, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (6.0 + safeLvl * 0.4)
+    );
+    return { cd, count, bossHpPct, bossFlatDmg };
+  }
+
   function getTotalPassiveDps() {
     const dmgMult = coffeeBuffTimer > 0 ? coffeeBuffDmgMult : 1;
     const spdMult = coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1;
@@ -765,6 +812,9 @@
       } else if (def.kind === 'artillery') {
         const ps = getPatriotkaStats(lvl);
         dps += ((ps.count * ps.dmg * dmgMult * 1.45) / ps.cd) * spdMult;
+      } else if (def.kind === 'owl') {
+        const ss = getSovaStats(lvl);
+        dps += ((ss.count * Math.max(calcZombieMaxHp(), ss.bossFlatDmg) * dmgMult) / ss.cd) * spdMult;
       } else if (def.kind === 'attacker') {
         dps += getHeroRate(def, lvl) * getHeroDamage(def, lvl) * dmgMult * spdMult;
       }
@@ -776,7 +826,7 @@
   function stopHeroDialogue() {
     dialogTimers.forEach((t) => clearTimeout(t));
     dialogTimers = [];
-    for (const audio of [tatyanaDialogAudio, patriotkaDialogAudio]) {
+    for (const audio of [tatyanaDialogAudio, patriotkaDialogAudio, sovaDialogAudio]) {
       try {
         audio.pause();
         audio.currentTime = 0;
@@ -831,7 +881,7 @@
 
     const rt = slotRuntime[slotIdx];
     if (rt) {
-      rt.cooldown = def.kind === 'buffer' ? 1.6 : def.kind === 'artillery' ? 1.4 : 0.4;
+      rt.cooldown = def.kind === 'buffer' ? 1.6 : (def.kind === 'artillery' || def.kind === 'owl') ? 1.4 : 0.4;
       floatingTexts.push({
         x: rt.x,
         y: rt.y - rt.height * 0.45,
@@ -1002,6 +1052,15 @@
         <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> ${formatNum(ps.dmg)} + ${Math.round(ps.hpPct * 100)}% HP</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ps.cd.toFixed(1)}с</span>
       `;
+    } else if (def.kind === 'owl') {
+      const ss = getSovaStats(Math.max(1, lvl));
+      const nextOwlHint = lvl < 10 ? ' (2-я на 10 ур.)' : lvl < 22 ? ' (3-я на 22 ур.)' : ' (макс.)';
+      statsChipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('owl')}</span> ${ss.count} сова${ss.count > 1 ? 'ы' : ''}${nextOwlHint}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> Крадёт обычных</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Боссу ${Math.round(ss.bossHpPct * 100)}% HP</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ss.cd.toFixed(1)}с</span>
+      `;
     } else {
       const dmg = getHeroDamage(def, Math.max(1, lvl));
       const rate = getHeroRate(def, Math.max(1, lvl));
@@ -1171,7 +1230,12 @@
                   const ps = getPatriotkaStats(Math.max(1, lvl));
                   return `${ps.count} ракет по ${formatNum(ps.dmg)} + ${Math.round(ps.hpPct * 100)}% HP и поджог`;
                 })()
-              : `${formatNum(getHeroDamage(def, Math.max(1, lvl)))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
+              : def.kind === 'owl'
+                ? (() => {
+                    const ss = getSovaStats(Math.max(1, lvl));
+                    return `${ss.count} ${ss.count === 1 ? 'сова уносит врага' : 'совы уносят врагов'} вверх (Боссу -${Math.round(ss.bossHpPct * 100)}% HP)`;
+                  })()
+                : `${formatNum(getHeroDamage(def, Math.max(1, lvl)))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
 
         const row = document.createElement('div');
         row.className = 'shop-item';
@@ -1582,6 +1646,7 @@
     rockets = [];
     explosions = [];
     scorchMarks = [];
+    owls = [];
     stolenFx = [];
     coffeeWaves = [];
     coffeeBuffTimer = 0;
@@ -1658,6 +1723,7 @@
     rockets = [];
     explosions = [];
     scorchMarks = [];
+    owls = [];
     stolenFx = [];
     particles = [];
     floatingTexts = [];
@@ -2259,7 +2325,7 @@
     }
   }
 
-  function killZombie(zombie) {
+  function killZombie(zombie, opts = null) {
     const idx = zombies.indexOf(zombie);
     if (idx !== -1) zombies.splice(idx, 1);
 
@@ -2287,14 +2353,16 @@
       });
     }
 
-    // Зелёные брызги / искры при победе над зомби
-    const deathColors =
-      zombie.isBoss
+    // Зелёные брызги / перья совы при победе над зомби
+    const isOwlSnatch = !!(opts && opts.snatchedByOwl);
+    const deathColors = isOwlSnatch
+      ? ['#a46936', '#d9a066', '#fef3c7']
+      : zombie.isBoss
         ? ['#fde047', '#f97316', '#ef4444']
         : zombie.type === 'scammer'
           ? ['#fbbf24', '#4ade80', '#3f6212']
           : ['#84cc16', '#4d7c0f', '#a3e635'];
-    const burstCount = zombie.isBoss ? 28 : 14;
+    const burstCount = zombie.isBoss ? 28 : isOwlSnatch ? 12 : 14;
     for (let i = 0; i < burstCount; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 80 + Math.random() * (zombie.isBoss ? 270 : 210);
@@ -2591,6 +2659,81 @@
     }
   }
 
+  // ===== Атака «Думала Сова»: выпускает сов — обычных врагов крадут наверх, боссу наносят %HP урон! =====
+  function pickOwlTarget(excludeIds) {
+    const pool = zombies.filter((z) => !excludeIds.has(z.id));
+    if (pool.length === 0) return null;
+    // Сначала выбираем самых опасных обычных врагов (Мошенник -> Контролёрша -> ближайший), и только потом Босса
+    const nonBosses = pool.filter((z) => !z.isBoss);
+    if (nonBosses.length > 0) {
+      nonBosses.sort((a, b) => {
+        const prioA = a.type === 'scammer' ? 0 : a.type === 'controller' ? 1 : 2;
+        const prioB = b.type === 'scammer' ? 0 : b.type === 'controller' ? 1 : 2;
+        if (prioA !== prioB) return prioA - prioB;
+        return a.x - b.x;
+      });
+      return nonBosses[0];
+    }
+    return pool.sort((a, b) => a.x - b.x)[0];
+  }
+
+  function triggerSovaOwls(rt, lvl) {
+    if (zombies.length === 0) return;
+    const ss = getSovaStats(lvl);
+    rt.buffAnimTimer = 2.1;
+
+    const alreadyTargeted = new Set(
+      owls.filter((o) => o.phase === 'dive' && o.targetId).map((o) => o.targetId)
+    );
+
+    const bossFlat = Math.round(ss.bossFlatDmg * getTeamDamageMultiplier());
+    for (let k = 0; k < ss.count; k++) {
+      const target = pickOwlTarget(alreadyTargeted) || zombies[0];
+      if (!target) break;
+      if (!target.isBoss) alreadyTargeted.add(target.id);
+
+      const startX = rt.x + rt.width * 0.25 - k * 36;
+      const startY = Math.max(40, rt.y - rt.height * 0.42 - k * 24);
+      owls.push({
+        x: startX,
+        y: startY,
+        vx: 0,
+        vy: 0,
+        targetId: target.id,
+        phase: 'dive', // 'dive' -> 'carry' (обычный враг) | 'ascend' (после удара по боссу)
+        delay: k * 0.34,
+        flapPhase: Math.random() * Math.PI * 2,
+        speed: 780 + k * 45,
+        bossHpPct: ss.bossHpPct,
+        bossFlatDmg: bossFlat,
+        carried: null,
+        swoopSoundPlayed: false,
+      });
+    }
+
+    floatingTexts.push({
+      x: rt.x,
+      y: rt.y - rt.height * 0.58,
+      text: 'А Я ДУМАЛА СОВА!',
+      color: '#fde047',
+      size: 18,
+      vy: -46,
+      life: 1.5,
+      maxLife: 1.5,
+    });
+
+    // Проигрываем короткую фразу «А я думала сова!» голосом из мема!
+    if (soundEnabled) {
+      try {
+        sovaUltAudio.pause();
+        sovaUltAudio.currentTime = 0;
+        sovaUltAudio.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   // ===== Игровой цикл (Update & Render) =====
   function update(dt) {
     const isModalOpen =
@@ -2674,6 +2817,14 @@
         if (rt.cooldown <= 0 && zombies.length > 0) {
           rt.cooldown = ps.cd;
           triggerPatriotkaBarrage(rt, lvl);
+        }
+      } else if (def.kind === 'owl') {
+        const ss = getSovaStats(lvl);
+        rt.maxCooldown = ss.cd;
+        rt.cooldown -= dt * teamCdMult;
+        if (rt.cooldown <= 0 && zombies.length > 0) {
+          rt.cooldown = ss.cd;
+          triggerSovaOwls(rt, lvl);
         }
       } else if (zombies.length > 0) {
         const rate = getHeroRate(def, lvl) * teamCdMult;
@@ -2947,6 +3098,134 @@
       ex.radius = 16 + (ex.maxRadius - 16) * p;
     }
 
+    // Полёт боевых сов («Думала Сова»): пикируют, хватают обычных зомби наверх или клюют БОССА!
+    for (let i = owls.length - 1; i >= 0; i--) {
+      const o = owls[i];
+      if (o.delay > 0) {
+        o.delay -= dt;
+        continue;
+      }
+      if (!o.swoopSoundPlayed) {
+        o.swoopSoundPlayed = true;
+        sfxOwlSwoop();
+      }
+      o.flapPhase += dt * (o.phase === 'carry' ? 20 : 15);
+
+      if (o.phase === 'dive') {
+        let target = zombies.find((z) => z.id === o.targetId);
+        if (!target) {
+          // Если цель уже успели добить — перенацеливаемся на ближайшего живого врага!
+          const taken = new Set(owls.filter((x) => x !== o && x.phase === 'dive' && x.targetId).map((x) => x.targetId));
+          target = pickOwlTarget(taken);
+          if (target) {
+            o.targetId = target.id;
+          } else {
+            o.phase = 'ascend';
+            o.vx = 180;
+            o.vy = -520;
+            continue;
+          }
+        }
+
+        const goalX = target.x;
+        const goalY = target.y - (target.height || 80) * 0.25;
+        const dx = goalX - o.x;
+        const dy = goalY - o.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const step = o.speed * dt;
+
+        if (dist <= step + 18) {
+          o.x = goalX;
+          o.y = goalY;
+          if (target.isBoss) {
+            // Против БОССА: не может унести, но наносит сокрушительный удар % от макс. HP + бонус!
+            const bossDmg = Math.round(target.maxHp * (o.bossHpPct || 0.2) + (o.bossFlatDmg || 80));
+            damageZombie(target, bossDmg, true, true, { extraKnockback: 16 });
+            screenShake = Math.min(14, screenShake + 7);
+            floatingTexts.push({
+              x: target.x,
+              y: target.y - (target.height || 100) * 0.62,
+              text: `СОВА -${formatNum(bossDmg)}!`,
+              color: '#fde047',
+              size: 21,
+              vy: -58,
+              life: 1.25,
+              maxLife: 1.25,
+            });
+            for (let f = 0; f < 10; f++) {
+              const ang = Math.random() * Math.PI * 2;
+              const spd = 70 + Math.random() * 140;
+              particles.push({
+                x: o.x,
+                y: o.y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 40,
+                size: 5 + Math.random() * 4,
+                color: f % 2 === 0 ? '#a46936' : '#fef08a',
+                life: 0.55,
+                maxLife: 0.55,
+                isPuff: true,
+              });
+            }
+            o.phase = 'ascend';
+            o.vx = 240;
+            o.vy = -580;
+          } else {
+            // Обычного зомби сова ХВАТАЕТ КОГТЯМИ И УНОСИТ ВВЕРХ!
+            o.carried = {
+              type: target.type,
+              width: target.width || target.size,
+              height: target.height || target.size,
+              wobble: 0,
+            };
+            floatingTexts.push({
+              x: target.x,
+              y: target.y - (target.height || 80) * 0.55,
+              text: 'УНЕСЛА СОВА!',
+              color: '#fde047',
+              size: 19,
+              vy: -50,
+              life: 1.2,
+              maxLife: 1.2,
+            });
+            killZombie(target, { snatchedByOwl: true });
+            o.phase = 'carry';
+            o.vx = 65 + (Math.random() - 0.5) * 60;
+            o.vy = -440;
+          }
+        } else {
+          o.vx = (dx / dist) * o.speed;
+          o.vy = (dy / dist) * o.speed;
+          o.x += o.vx * dt;
+          o.y += o.vy * dt;
+        }
+      } else {
+        // Улетает вверх с пойманным зомби в когтях (или после атаки босса)
+        o.x += o.vx * dt;
+        o.y += o.vy * dt;
+        o.vy -= 220 * dt; // набирает высоту!
+        if (o.carried) {
+          o.carried.wobble += dt * 16;
+        }
+        if (Math.random() < dt * 10) {
+          particles.push({
+            x: o.x + (Math.random() - 0.5) * 32,
+            y: o.y + 8,
+            vx: (Math.random() - 0.5) * 40,
+            vy: 20 + Math.random() * 45,
+            size: 4 + Math.random() * 3,
+            color: Math.random() < 0.5 ? '#a46936' : '#e6ccb2',
+            life: 0.5,
+            maxLife: 0.5,
+            isPuff: true,
+          });
+        }
+        if (o.y < -220 || o.x > viewW + 220) {
+          owls.splice(i, 1);
+        }
+      }
+    }
+
     // Полёт спиц (с точечным попаданием в выбранного мышкой зомби!)
     for (let i = needles.length - 1; i >= 0; i--) {
       const n = needles[i];
@@ -3182,6 +3461,8 @@
         sprite = window.SPRITES.heroes.hero_tatyana_buff;
       } else if (def.id === 'hero_patriotka' && rt.buffAnimTimer > 0 && window.SPRITES.heroes.hero_patriotka_ult) {
         sprite = window.SPRITES.heroes.hero_patriotka_ult;
+      } else if (def.id === 'hero_sova' && rt.buffAnimTimer > 0 && window.SPRITES.heroes.hero_sova_ult) {
+        sprite = window.SPRITES.heroes.hero_sova_ult;
       } else if (window.SPRITES.heroes && window.SPRITES.heroes[def.id]) {
         sprite = window.SPRITES.heroes[def.id];
       }
@@ -3199,7 +3480,7 @@
       if (sprite) {
         const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
         const drawH =
-          def.id === 'hero_tatyana' || def.id === 'hero_patriotka'
+          def.id === 'hero_tatyana' || def.id === 'hero_patriotka' || def.id === 'hero_sova'
             ? rt.height * 1.12
             : rt.height;
         const drawW = drawH * aspect;
@@ -3219,19 +3500,14 @@
         roundRect(ctx, ax - bw / 2 + 5, ay - bh / 2 + 13, bw - 10, bh - 10, 10);
         ctx.fill();
 
-        ctx.font = '26px "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(def.icon, ax, ay + 2);
-
         ctx.fillStyle = '#3b2008';
         ctx.font = '800 10px "Segoe UI", sans-serif';
         ctx.fillText(def.name.split(' ')[0], ax, ay + bh * 0.28);
         ctx.restore();
       }
 
-      // Полоска зарядки способности под Татьяной (кофе) и Патриоткой (ракеты)
-      if ((def.kind === 'buffer' || def.kind === 'artillery') && rt.maxCooldown > 0) {
+      // Полоска зарядки способности под Татьяной (кофе), Патриоткой (ракеты) и Совой!
+      if ((def.kind === 'buffer' || def.kind === 'artillery' || def.kind === 'owl') && rt.maxCooldown > 0) {
         const charge = Math.max(0, Math.min(1, 1 - rt.cooldown / rt.maxCooldown));
         const bw = 54;
         const bh = 6;
@@ -3243,7 +3519,9 @@
         ctx.fillStyle =
           def.kind === 'artillery'
             ? (rt.buffAnimTimer > 0 ? '#fde047' : '#ef4444')
-            : (rt.buffAnimTimer > 0 ? '#fde047' : '#f59e0b');
+            : def.kind === 'owl'
+              ? (rt.buffAnimTimer > 0 ? '#fde047' : '#c2410c')
+              : (rt.buffAnimTimer > 0 ? '#fde047' : '#f59e0b');
         roundRect(ctx, bx + 1, by + 1, (bw - 2) * charge, bh - 2, 2);
         ctx.fill();
       }
@@ -4157,6 +4435,55 @@
     }
   }
 
+  function drawOwls() {
+    for (const o of owls) {
+      if (o.delay > 0) continue;
+
+      const owlH = Math.max(76, granny.height * 0.62);
+      const owlImg = window.SPRITES.owl;
+      const flapScaleY = 1 + Math.sin(o.flapPhase) * 0.14;
+      const flapTilt = o.phase === 'dive' ? 0.16 : Math.sin(o.flapPhase * 0.5) * 0.08;
+
+      // 1. Если сова несёт схваченного зомби — рисуем его болтающимся и дёргающимся прямо в когтях!
+      if (o.carried) {
+        const c = o.carried;
+        const zImg = window.SPRITES.zombies && window.SPRITES.zombies[c.type];
+        const wiggle = Math.sin(c.wobble) * 0.22;
+        ctx.save();
+        ctx.translate(o.x, o.y + owlH * 0.42);
+        ctx.rotate(wiggle);
+        if (zImg) {
+          const aspect = zImg.naturalWidth / Math.max(1, zImg.naturalHeight);
+          const drawH = c.height * 0.92;
+          const drawW = drawH * aspect;
+          ctx.drawImage(zImg, -drawW / 2, -drawH * 0.12, drawW, drawH);
+        }
+        ctx.restore();
+      }
+
+      // 2. Сама боевая сова с живыми взмахами крыльев!
+      ctx.save();
+      ctx.translate(o.x, o.y);
+      ctx.rotate(flapTilt);
+      ctx.scale(1, flapScaleY);
+      if (owlImg) {
+        const aspect = owlImg.naturalWidth / Math.max(1, owlImg.naturalHeight);
+        const drawH = owlH;
+        const drawW = drawH * aspect;
+        ctx.drawImage(owlImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      } else {
+        ctx.fillStyle = '#9a5b2c';
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 32, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     if (screenShake > 0) {
@@ -4165,6 +4492,7 @@
     drawBackground();
     drawDefenseSquad();
     drawZombies();
+    drawOwls();
     drawCoins();
     drawNeedles();
     drawEnemyProjectiles();
@@ -4312,6 +4640,7 @@
     zombies = [];
     needles = [];
     enemyProjectiles = [];
+    owls = [];
     coins = [];
     floatingTexts = [];
     particles = [];
@@ -4366,6 +4695,7 @@
     rockets = [];
     explosions = [];
     scorchMarks = [];
+    owls = [];
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;
@@ -4385,6 +4715,7 @@
     zombies = [];
     needles = [];
     enemyProjectiles = [];
+    owls = [];
     coins = [];
     floatingTexts = [];
     particles = [];

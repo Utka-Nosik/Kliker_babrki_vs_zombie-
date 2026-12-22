@@ -56,4 +56,6 @@ window.GAME_ICONS = {
   squad: `<svg class="g-ico" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="11" r="5" fill="#ffd8a8" stroke="#241206" stroke-width="2.4"/><path d="M7.5 26c0-4.8 3.8-8 8.5-8s8.5 3.2 8.5 8" fill="#5c940d" stroke="#241206" stroke-width="2.4" stroke-linecap="round"/></svg>`,
 
   shield: `<svg class="g-ico" viewBox="0 0 32 32" fill="none"><path d="M16 4.5 6.5 8.5v7.2c0 6.2 4.2 10.6 9.5 12.3 5.3-1.7 9.5-6.1 9.5-12.3V8.5L16 4.5Z" fill="#d93829" stroke="#241206" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 9.5v11M11.5 14.5h9" stroke="#ffe066" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+
+  owl: `<svg class="g-ico" viewBox="0 0 32 32" fill="none"><path d="M7.5 8.5 11.5 11h9l4-2.5-1 6c1.5 2 2 4.5 1.5 7.5-.7 4-4 6-9 6s-8.3-2-9-6c-.5-3 0-5.5 1.5-7.5l-1-6Z" fill="#a46936" stroke="#241206" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="15.5" r="3.4" fill="#ffe066" stroke="#241206" stroke-width="2"/><circle cx="20" cy="15.5" r="3.4" fill="#ffe066" stroke="#241206" stroke-width="2"/><circle cx="12.2" cy="15.5" r="1.4" fill="#241206"/><circle cx="19.8" cy="15.5" r="1.4" fill="#241206"/><path d="M14.2 18.2 16 21l1.8-2.8h-3.6Z" fill="#f59f00" stroke="#241206" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
 };
