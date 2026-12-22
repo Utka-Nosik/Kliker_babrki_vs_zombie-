@@ -1185,7 +1185,10 @@
     bgRect = { x: drawX, y: drawY, w: drawW, h: drawH };
 
     // На иллюстрации кирпично-земляная дорожка занимает примерно 65%..90% высоты
-    const minPathRatio = viewH < 340 ? 0.42 : viewW < 640 ? 0.56 : 0.52;
+    // В нативном мобильном полноэкранном режиме оставляем верхнюю зону под плавающий HUD,
+    // чтобы полоски HP верхних зомби никогда не перекрывались кнопками!
+    const isShortLandscape = viewH <= 540 && viewW > viewH;
+    const minPathRatio = isShortLandscape ? 0.54 : viewW < 640 ? 0.58 : 0.52;
     const topY = Math.max(viewH * minPathRatio, drawY + drawH * 0.66);
     const bottomY = Math.min(viewH - 16, drawY + drawH * 0.90);
     pathBounds = {
@@ -1238,10 +1241,10 @@
       ? Math.min(viewW * 0.39, granny.x + granny.width * 0.60)
       : granny.x + granny.width * 0.68;
 
-    const isShortLandscape = viewH < 340 && viewW > viewH;
+    const isShortLandscape = viewH <= 540 && viewW > viewH;
     const slotCoords = [
-      { x: backX - (isShortLandscape ? 16 : 0), feetY: pathBounds.topY + pathH * 0.18 },
-      { x: backX + (isShortLandscape ? 26 : isCompact ? 8 : 16), feetY: pathBounds.topY + pathH * 0.94 },
+      { x: backX - (isShortLandscape ? 18 : 0), feetY: pathBounds.topY + pathH * 0.16 },
+      { x: backX + (isShortLandscape ? 28 : isCompact ? 8 : 16), feetY: pathBounds.topY + pathH * 0.94 },
       { x: frontUpperX, feetY: pathBounds.topY + pathH * 0.04 },
       { x: frontLowerX, feetY: pathBounds.topY + pathH * 1.02 },
     ];
@@ -1280,6 +1283,9 @@
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('orientationchange', () => {
     setTimeout(resizeCanvas, 150);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    setTimeout(resizeCanvas, 100);
   });
 
   // ===== Автосохранение в MongoDB =====

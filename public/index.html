@@ -173,42 +173,46 @@
       <div class="wood-rivet bl"></div>
       <div class="wood-rivet br"></div>
 
-      <div class="gameover-stamp">ОБОРОНА ПРОРВАНА!</div>
+      <div class="gameover-layout">
+        <div class="gameover-left">
+          <div class="gameover-photo-frame">
+            <div class="photo-pin"></div>
+            <img
+              src="/assets/ghost-cat.jpg"
+              alt="Призрачный котик плачет"
+              class="gameover-cat-img"
+            />
+            <div class="photo-caption">«Мурзик и Барсик... бабка ещё отомстит!»</div>
+          </div>
+        </div>
 
-      <h2 class="gameover-title">ЗОМБИ СЪЕЛ ТВОИХ КОТОВ!</h2>
+        <div class="gameover-right">
+          <div class="gameover-stamp">ОБОРОНА ПРОРВАНА!</div>
+          <h2 class="gameover-title">ЗОМБИ СЪЕЛ ТВОИХ КОТОВ!</h2>
+          <p class="gameover-subtitle">
+            Незваные гости прорвались на крыльцо — но твои монеты и прогресс надёжно сохранены!
+          </p>
 
-      <div class="gameover-photo-frame">
-        <div class="photo-pin"></div>
-        <img
-          src="/assets/ghost-cat.jpg"
-          alt="Призрачный котик плачет"
-          class="gameover-cat-img"
-        />
-        <div class="photo-caption">«Мурзик и Барсик... бабка ещё отомстит!»</div>
+          <div class="gameover-stats">
+            <div class="go-stat">
+              <span>🚩 Волна</span>
+              <strong id="go-wave">1</strong>
+            </div>
+            <div class="go-stat go-stat-coins">
+              <span>🪙 Монеты</span>
+              <strong id="go-coins">0 🪙</strong>
+            </div>
+            <div class="go-stat">
+              <span>🧟 Зомби</span>
+              <strong id="go-kills">0</strong>
+            </div>
+          </div>
+
+          <button id="btn-restart" type="button" class="btn-gameover-retry">
+            🧶 Схватить спицы и отомстить!
+          </button>
+        </div>
       </div>
-
-      <p class="gameover-subtitle">
-        Незваные гости прорвались на крыльцо — но твои монеты и прогресс надёжно спрятаны под матрасом!
-      </p>
-
-      <div class="gameover-stats">
-        <div class="go-stat">
-          <span>🚩 Волна</span>
-          <strong id="go-wave">1</strong>
-        </div>
-        <div class="go-stat go-stat-coins">
-          <span>🪙 Монеты</span>
-          <strong id="go-coins">0 🪙</strong>
-        </div>
-        <div class="go-stat">
-          <span>🧟 Зомби</span>
-          <strong id="go-kills">0</strong>
-        </div>
-      </div>
-
-      <button id="btn-restart" type="button" class="btn-gameover-retry">
-        🧶 Схватить спицы и отомстить!
-      </button>
     </div>
   </div>
 

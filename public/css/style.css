@@ -82,6 +82,8 @@ html, body {
   position: relative;
   width: 100%;
   max-width: 440px;
+  max-height: 94dvh;
+  overflow-y: auto;
   background:
     repeating-linear-gradient(
       90deg,
@@ -1421,7 +1423,9 @@ html, body {
 
 .gameover-card {
   position: relative;
-  max-width: 460px;
+  max-width: 470px;
+  max-height: 94dvh;
+  overflow-y: auto;
   text-align: center;
   background:
     repeating-linear-gradient(
@@ -1439,8 +1443,19 @@ html, body {
     inset 0 -3px 0 rgba(36, 18, 6, 0.6),
     0 9px 0 var(--ink),
     0 28px 65px rgba(0, 0, 0, 0.75);
-  padding: 24px 22px 22px;
+  padding: 22px 20px 20px;
   animation: goWoodSlam 0.34s cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+.gameover-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gameover-right {
+  width: 100%;
 }
 
 @keyframes goWoodSlam {
@@ -1625,58 +1640,84 @@ html, body {
 }
 
 /* =========================================================
-   АДАПТИВНОСТЬ ДЛЯ ТЕЛЕФОНОВ (ПОРТРЕТ И ГОРИЗОНТАЛЬ) И ПЛАНШЕТОВ
+   НАТИВНЫЙ МОБИЛЬНЫЙ ИГРОВОЙ РЕЖИМ (ПОРТРЕТ И ГОРИЗОНТАЛЬ)
+   — Полный экран поля боя + плавающие игровые кнопки без «шапки сайта»!
+   — Все окна (Проигрыш, Магазин, Выбор бабок, Вход) 100% влезают на экран!
    ========================================================= */
 .shop-preview-list,
-.slot-modal-body {
+.slot-modal-body,
+.gameover-card,
+.auth-card {
   -webkit-overflow-scrolling: touch;
 }
 
-@media (max-width: 900px) {
-  .hud-top {
-    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
-    gap: 6px;
+@media (max-width: 960px), (max-height: 540px) {
+  /* Делаем поле боя на ВСЕ 100% экрана как в настоящей мобильной игре! */
+  .game-screen {
+    position: relative;
+    display: block;
   }
 
-  .hud-left {
-    order: 1;
-    gap: 7px;
-  }
-
-  .hud-actions {
-    order: 2;
-    gap: 5px;
-    margin-left: auto;
-  }
-
-  .hud-stats {
-    order: 3;
+  .arena-wrap {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: 100%;
+  }
+
+  /* Верхний HUD превращается в лёгкие плавающие игровые плашки поверх арены (не крадут пол-экрана!) */
+  .hud-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    background: none;
+    border-bottom: none;
+    box-shadow: none;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px)) 0 calc(8px + env(safe-area-inset-left, 0px));
+    gap: 6px;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+
+  .hud-top > * {
+    pointer-events: auto;
+  }
+
+  /* Убираем «сайтовый» бейдж профиля/логина с мобильного HUD — остаётся чистая игра! */
+  .hud-left {
+    display: none;
+  }
+
+  /* Компактная игровая полоска статов в левом верхнем углу */
+  .hud-stats {
     gap: 4px;
-    padding: 4px;
+    padding: 4px 5px;
+    border-radius: 12px;
+    background: rgba(54, 28, 10, 0.86);
+    border: 2.5px solid var(--ink);
+    box-shadow: 0 3px 0 rgba(36, 18, 6, 0.85), 0 6px 14px rgba(0, 0, 0, 0.35);
+    flex-wrap: nowrap;
   }
 
   .stat-box {
-    min-width: 0;
-    padding: 4px 5px;
+    min-width: auto;
+    padding: 3px 6px;
     gap: 4px;
-    border-top-width: 4px;
+    border-width: 2px;
+    border-top-width: 3.5px;
     border-radius: 7px;
-    justify-content: center;
+    box-shadow: 0 2px 0 var(--ink);
+  }
+
+  .stat-label {
+    display: none;
   }
 
   .stat-icon {
     font-size: 14px;
-  }
-
-  .stat-label {
-    font-size: 8px;
-    letter-spacing: 0.1px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .stat-value {
@@ -1684,119 +1725,139 @@ html, body {
     white-space: nowrap;
   }
 
-  .hud-avatar-ring {
-    width: 34px;
-    height: 34px;
+  /* На очень узких экранах прячем вторичные «Зомби/Урон» из верхнего угла (они есть в Магазине) */
+  .stat-kills,
+  .stat-damage {
+    display: none;
   }
 
-  .player-pill {
-    padding: 2px 7px;
-    font-size: 11.5px;
-  }
-
-  .save-status {
-    font-size: 9.5px;
+  /* Плавающие игровые кнопки в правом верхнем углу */
+  .hud-actions {
+    margin-left: auto;
+    gap: 5px;
+    flex-shrink: 0;
   }
 
   .btn-wave-stop,
   .btn-secondary,
   .btn-danger {
-    padding: 6px 9px;
+    padding: 7px 10px;
     font-size: 11.5px;
-    border-radius: 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+    box-shadow: 0 3px 0 var(--ink), 0 5px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  .btn-secondary {
+    box-shadow: 0 3px 0 var(--pvz-green-ink), 0 5px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  .btn-danger {
+    box-shadow: 0 3px 0 #4a0e0a, 0 5px 10px rgba(0, 0, 0, 0.35);
   }
 
   .btn-icon {
-    padding: 5px 8px;
+    padding: 6px 8px;
     font-size: 14px;
-    border-radius: 8px;
+    border-radius: 10px;
   }
 
+  /* Компактная плавающая шкала «Ярость вязания» прямо под статами слева! */
   .combo-bar-wrap {
-    padding: 4px 10px 6px;
+    position: absolute;
+    top: calc(46px + env(safe-area-inset-top, 0px));
+    left: calc(10px + env(safe-area-inset-left, 0px));
+    z-index: 18;
+    width: 196px;
+    padding: 4px 8px 5px;
+    background: rgba(54, 28, 10, 0.82);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 0 3px 0 rgba(36, 18, 6, 0.75);
+    pointer-events: none;
+  }
+
+  .combo-info {
+    margin-bottom: 3px;
   }
 
   #combo-label {
-    font-size: 11.5px;
+    font-size: 10.5px;
   }
 
-  #combo-hint {
+  #combo-hint,
+  .arena-tip {
     display: none;
   }
 
   .combo-track {
-    height: 9px;
+    height: 7px;
   }
 
+  /* Плашка «Волны остановлены» — компактно по центру сверху */
   .peace-banner {
-    top: 10px;
-    left: 10px;
-    right: 10px;
-    justify-content: space-between;
-    padding: 8px 10px;
+    top: calc(50px + env(safe-area-inset-top, 0px));
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    left: auto;
+    padding: 6px 10px;
     gap: 8px;
+    border-width: 2.5px;
   }
 
   .peace-text {
-    font-size: 11.5px;
+    font-size: 11px;
   }
 
   .btn-next-wave {
-    padding: 7px 11px;
-    font-size: 12px;
-  }
-
-  .arena-tip {
-    display: none;
+    padding: 6px 10px;
+    font-size: 11.5px;
   }
 }
 
-@media (max-width: 520px) {
-  .hud-avatar-ring {
-    width: 30px;
-    height: 30px;
+/* Узкий вертикальный телефон: кнопки и статы ещё аккуратнее, ничего не вылезает за край */
+@media (max-width: 560px) {
+  .hud-top {
+    flex-wrap: wrap;
+    row-gap: 5px;
   }
 
-  .save-status {
-    display: none;
+  .hud-stats {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .stat-box {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 3px 2px 4px;
-    gap: 1px;
+    flex: 1;
+    justify-content: center;
+    padding: 4px 4px;
   }
 
-  .stat-icon {
-    font-size: 13px;
+  .hud-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 5px;
   }
 
-  .stat-label {
-    font-size: 7.5px;
-    margin-bottom: 1px;
+  .combo-bar-wrap {
+    top: calc(88px + env(safe-area-inset-top, 0px));
+    width: 175px;
   }
 
-  .stat-value {
-    font-size: 11.5px;
-  }
-
-  .btn-wave-stop,
-  .btn-secondary,
-  .btn-danger {
-    padding: 6px 7px;
-    font-size: 10.5px;
+  .peace-banner {
+    top: calc(90px + env(safe-area-inset-top, 0px));
+    left: 8px;
+    right: 8px;
+    justify-content: space-between;
   }
 
   .modal {
-    padding: 10px;
+    padding: 8px;
   }
 
   .shop-card,
   .roster-modal-card,
   .gameover-card {
-    padding: 14px 13px;
+    padding: 14px 12px;
     max-height: 92dvh;
   }
 
@@ -1804,115 +1865,205 @@ html, body {
     font-size: 18px;
   }
 
-  .shop-item {
-    padding: 9px 10px;
-    gap: 8px;
-  }
-
-  .btn-buy {
-    min-width: 84px;
-    padding: 8px 9px;
-    font-size: 12px;
-  }
-
   .roster-cards-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 
   .gameover-photo-frame {
-    width: 196px;
+    width: 172px;
+    margin-bottom: 8px;
   }
 
   .gameover-cat-img {
-    height: 150px;
+    height: 132px;
   }
 
   .gameover-title {
-    font-size: 21px;
+    font-size: 20px;
+    margin-bottom: 6px;
   }
 
-  .auth-card {
-    padding: 20px 16px 18px;
-  }
-
-  .auth-logo h1 {
-    font-size: 23px;
+  .gameover-subtitle {
+    font-size: 12px;
+    margin-bottom: 10px;
   }
 }
 
-/* Горизонтальный режим на телефоне (маленькая высота экрана) */
-@media (max-height: 500px) and (orientation: landscape) {
-  .hud-top {
-    padding: 4px 8px;
-    gap: 5px;
-    flex-wrap: nowrap;
+/* ГОРИЗОНТАЛЬНЫЙ ТЕЛЕФОН (маленькая высота экрана!):
+   — Все модалки переходят в 2-колоночный компактный вид, чтобы КАЖДАЯ кнопка была 100% видна! */
+@media (max-height: 520px) and (orientation: landscape) {
+  .modal {
+    padding: 6px calc(12px + env(safe-area-inset-right, 0px)) 6px calc(12px + env(safe-area-inset-left, 0px));
   }
 
-  .hud-left {
-    order: 1;
-    flex-shrink: 0;
+  /* Экран поражения: 2 колонки — слева фото кота, справа заголовок, статы и БОЛЬШАЯ КНОПКА! */
+  .gameover-card {
+    max-width: 640px;
+    width: 94vw;
+    padding: 12px 16px;
+    max-height: 94dvh;
   }
 
-  .hud-stats {
-    order: 2;
-    width: auto;
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 4px;
-    padding: 3px 4px;
+  .gameover-layout {
+    display: grid;
+    grid-template-columns: 158px 1fr;
+    gap: 14px;
+    align-items: center;
+    text-align: left;
   }
 
-  .hud-actions {
-    order: 3;
-    margin-left: auto;
-    gap: 4px;
-    flex-shrink: 0;
+  .gameover-photo-frame {
+    width: 152px;
+    margin: 0;
+    padding: 6px 6px 7px;
   }
 
-  .hud-avatar-ring,
-  .save-status,
-  .stat-label,
-  .arena-tip {
-    display: none;
+  .gameover-cat-img {
+    height: 122px;
   }
 
-  .stat-box {
-    flex-direction: row;
-    padding: 3px 6px;
-    gap: 4px;
-    min-width: auto;
+  .photo-caption {
+    font-size: 10px;
+    margin-top: 4px;
   }
 
-  .stat-value {
+  .gameover-stamp {
+    font-size: 10px;
+    padding: 2px 9px;
+    margin-bottom: 4px;
+  }
+
+  .gameover-title {
+    font-size: 20px;
+    margin-bottom: 5px;
+    transform: none;
+  }
+
+  .gameover-subtitle {
     font-size: 11.5px;
+    margin-bottom: 8px;
+    line-height: 1.3;
   }
 
-  .btn-wave-stop,
-  .btn-secondary,
-  .btn-danger {
-    padding: 5px 8px;
-    font-size: 11px;
-    white-space: nowrap;
+  .gameover-stats {
+    gap: 6px;
+    margin-bottom: 9px;
   }
 
-  .btn-icon {
-    padding: 4px 7px;
+  .go-stat {
+    padding: 5px 4px;
+    text-align: center;
+  }
+
+  .go-stat strong {
+    font-size: 14px;
+  }
+
+  .btn-gameover-retry {
+    padding: 10px 12px;
+    font-size: 13.5px;
+  }
+
+  /* Магазин и Выбор бабок в горизонтали телефона */
+  .shop-card,
+  .roster-modal-card {
+    max-width: 92vw;
+    max-height: 93dvh;
+    padding: 11px 14px;
+  }
+
+  .modal-header {
+    margin-bottom: 8px;
+  }
+
+  .modal-header h2 {
+    font-size: 17px;
+  }
+
+  .shop-stats-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .mini-stat {
+    padding: 5px 7px;
+  }
+
+  .mini-stat span {
+    font-size: 9px;
+  }
+
+  .mini-stat strong {
     font-size: 13px;
   }
 
-  .combo-bar-wrap {
-    padding: 2px 8px 4px;
+  .shop-tabs {
+    margin-bottom: 8px;
+    padding: 3px;
   }
 
-  .combo-info {
+  .shop-tab {
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+
+  .hero-showcase {
+    grid-template-columns: 115px 1fr;
+    gap: 10px;
+    padding: 9px;
+  }
+
+  .hero-model-stage {
+    min-height: 112px;
+  }
+
+  .hero-model-img {
+    max-height: 104px;
+  }
+
+  .roster-card {
+    padding: 5px 4px;
+  }
+
+  .roster-card-thumb {
+    width: 42px;
+    height: 42px;
+  }
+
+  /* Экран входа в горизонтали телефона */
+  .auth-card {
+    max-width: 520px;
+    padding: 12px 16px;
+  }
+
+  .auth-granny-badge {
+    display: none;
+  }
+
+  .auth-logo {
+    margin-bottom: 10px;
+  }
+
+  .auth-logo h1 {
+    font-size: 20px;
     margin-bottom: 2px;
   }
 
-  #combo-label {
-    font-size: 10.5px;
+  .auth-tabs {
+    margin-bottom: 10px;
   }
 
-  .combo-track {
-    height: 6px;
+  .auth-form {
+    gap: 8px;
+  }
+
+  .input-group input {
+    padding: 8px 11px;
+  }
+
+  .btn-primary {
+    padding: 10px;
+    font-size: 14px;
   }
 }
