@@ -1176,17 +1176,19 @@
     const scale = Math.max(viewW / imgW, viewH / imgH);
     const drawW = imgW * scale;
     const drawH = imgH * scale;
-    const drawX = (viewW - drawW) * 0.22; // сохраняем крыльцо дома слева
-    const drawY = viewH - drawH;          // привязываем к низу, чтобы дорожка всегда была в кадре
+    // На узком телефоне чуть сильнее сдвигаем к крыльцу и началу дорожки, чтобы двор не обрезался
+    const leftAnchor = viewW < 640 ? 0.14 : 0.22;
+    const drawX = (viewW - drawW) * leftAnchor;
+    const drawY = viewH - drawH;
 
     bgRect = { x: drawX, y: drawY, w: drawW, h: drawH };
 
     // На иллюстрации кирпично-земляная дорожка занимает примерно 65%..90% высоты
-    const topY = Math.max(viewH * 0.52, drawY + drawH * 0.66);
-    const bottomY = Math.min(viewH - 22, drawY + drawH * 0.90);
+    const topY = Math.max(viewH * (viewW < 640 ? 0.56 : 0.52), drawY + drawH * 0.66);
+    const bottomY = Math.min(viewH - 18, drawY + drawH * 0.90);
     pathBounds = {
       topY,
-      bottomY: Math.max(topY + 40, bottomY),
+      bottomY: Math.max(topY + 48, bottomY),
     };
   }
 
@@ -1194,8 +1196,8 @@
     const wrap = canvas.parentElement;
     if (!wrap) return;
     const rect = wrap.getBoundingClientRect();
-    viewW = Math.max(320, rect.width);
-    viewH = Math.max(260, rect.height);
+    viewW = Math.max(300, rect.width);
+    viewH = Math.max(220, rect.height);
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(viewW * dpr);
@@ -1204,48 +1206,55 @@
 
     computeDachaLayout();
 
-    // Чуть отдалённый масштаб (как в Grow Castle), чтобы во дворе свободно помещалась
-    // главная бабка и 4 слота для бабок-помощниц!
-    const idealGrannyH = Math.min(viewH * 0.43, Math.max(120, bgRect.h * 0.275));
+    const isCompact = viewW < 640;
+    const pathH = pathBounds.bottomY - pathBounds.topY;
+
+    // Пропорциональный масштаб: на ноутбуке — уютно отдалённый, на телефоне — компактный с широкой дорожкой!
+    const idealGrannyH = isCompact
+      ? Math.min(viewH * 0.31, Math.max(88, viewW * 0.28))
+      : Math.min(viewH * 0.43, Math.max(118, bgRect.h * 0.275));
     granny.height = Math.round(idealGrannyH);
     granny.width = Math.round(granny.height * 0.72);
 
-    const pathH = pathBounds.bottomY - pathBounds.topY;
-
-    // Главная бабка сидит в центре обороны своего двора (чуть правее слотов тыла)
-    granny.x = Math.max(
-      granny.width * 1.18,
-      Math.min(viewW * 0.275, bgRect.x + bgRect.w * 0.275)
-    );
+    // Главная бабка сидит в центре обороны своего двора
+    granny.x = isCompact
+      ? Math.max(granny.width * 0.92, viewW * 0.22)
+      : Math.max(granny.width * 1.18, Math.min(viewW * 0.275, bgRect.x + bgRect.w * 0.275));
     const grannyFeetY = pathBounds.topY + pathH * 0.56;
     granny.y = grannyFeetY - granny.height * 0.45;
 
-    // Располагаем 4 слота помощниц вокруг главной бабки в стиле Grow Castle (все 4 полностью видны!)
-    const allyH = Math.round(granny.height * 0.78);
+    // 4 слота помощниц вокруг главной бабки (все 4 отлично видны и удобно нажимаются пальцем!)
+    const allyH = Math.round(granny.height * (isCompact ? 0.80 : 0.78));
     const allyW = Math.round(allyH * 0.68);
-    const backX = Math.max(allyW * 0.62, granny.x - granny.width * 1.02);
-    const frontUpperX = granny.x + granny.width * 0.86;
-    const frontLowerX = granny.x + granny.width * 0.68;
+    const backX = isCompact
+      ? Math.max(28, granny.x - granny.width * 0.78)
+      : Math.max(allyW * 0.62, granny.x - granny.width * 1.02);
+    const frontUpperX = isCompact
+      ? Math.min(viewW * 0.42, granny.x + granny.width * 0.72)
+      : granny.x + granny.width * 0.86;
+    const frontLowerX = isCompact
+      ? Math.min(viewW * 0.39, granny.x + granny.width * 0.60)
+      : granny.x + granny.width * 0.68;
 
     const slotCoords = [
-      { x: backX, feetY: pathBounds.topY + pathH * 0.24 },       // Слот 1: слева у крыльца
-      { x: backX + 16, feetY: pathBounds.topY + pathH * 0.94 },  // Слот 2: слева внизу у цветов
-      { x: frontUpperX, feetY: pathBounds.topY + pathH * 0.04 }, // Слот 3: сверху-справа у смородины
-      { x: frontLowerX, feetY: pathBounds.topY + pathH * 1.02 }, // Слот 4: снизу-справа у одуванчиков
+      { x: backX, feetY: pathBounds.topY + pathH * 0.20 },
+      { x: backX + (isCompact ? 8 : 16), feetY: pathBounds.topY + pathH * 0.94 },
+      { x: frontUpperX, feetY: pathBounds.topY + pathH * 0.04 },
+      { x: frontLowerX, feetY: pathBounds.topY + pathH * 1.02 },
     ];
 
     slotRuntime.forEach((rt, idx) => {
       const sc = slotCoords[idx];
       rt.x = sc.x;
-      rt.feetY = Math.min(viewH - 18, Math.max(pathBounds.topY - 8, sc.feetY));
+      rt.feetY = Math.min(viewH - 16, Math.max(pathBounds.topY - 8, sc.feetY));
       rt.width = allyW;
       rt.height = allyH;
       rt.y = rt.feetY - allyH * 0.45;
-      rt.padW = Math.max(60, Math.round(allyW * 0.86));
-      rt.padH = Math.max(22, Math.round(allyW * 0.30));
+      rt.padW = Math.max(isCompact ? 48 : 60, Math.round(allyW * 0.88));
+      rt.padH = Math.max(isCompact ? 18 : 22, Math.round(allyW * 0.30));
     });
 
-    // Обновляем масштаб уже идущих зомби (Контролёрша заметно крупнее и шире остальных!)
+    // Обновляем масштаб уже идущих зомби
     for (const z of zombies) {
       const zScale = z.scaleMult || 1.0;
       const zAspect = z.aspectRatio || 0.65;
@@ -1266,6 +1275,9 @@
   }
 
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', () => {
+    setTimeout(resizeCanvas, 150);
+  });
 
   // ===== Автосохранение в MongoDB =====
   let isDirty = false;
@@ -1727,13 +1739,14 @@
   }
 
   // ===== Точечный поиск зомби под курсором мыши (в порядке отрисовки спереди назад!) =====
-  function findZombieUnderCursor(clickX, clickY) {
+  function findZombieUnderCursor(clickX, clickY, isTouch = false) {
     if (zombies.length === 0) return null;
-    // Сортируем по Y по убыванию (кто ближе к переднему плану — проверяется первым!)
+    const padX = isTouch ? 22 : 10;
+    const padY = isTouch ? 18 : 8;
     const frontFirst = [...zombies].sort((a, b) => b.y - a.y);
     for (const z of frontFirst) {
-      const halfW = (z.width || z.size) * 0.5 + 10;
-      const halfH = (z.height || z.size) * 0.5 + 8;
+      const halfW = (z.width || z.size) * 0.5 + padX;
+      const halfH = (z.height || z.size) * 0.5 + padY;
       if (
         clickX >= z.x - halfW &&
         clickX <= z.x + halfW &&
@@ -1755,13 +1768,14 @@
     return closest;
   }
 
-  function shootNeedle(clickX, clickY) {
+  function shootNeedle(clickX, clickY, isTouch = false) {
     if (!gameRunning || isGameOver || wavesStopped) return;
 
-    // Сбор монет при клике
+    // Сбор монет при клике (на телефоне радиус побольше для удобства пальца)
+    const coinTapRadius = isTouch ? 52 : 38;
     let collectedAny = false;
     for (const c of coins) {
-      if (!c.magnet && Math.hypot(c.x - clickX, c.y - clickY) < 38) {
+      if (!c.magnet && Math.hypot(c.x - clickX, c.y - clickY) < coinTapRadius) {
         c.magnet = true;
         collectedAny = true;
       }
@@ -1793,7 +1807,7 @@
     }
 
     // Точечно бьём в зомби под курсором мышки; если там никого нет — бьём в ближайшего!
-    const exactTarget = findZombieUnderCursor(clickX, clickY);
+    const exactTarget = findZombieUnderCursor(clickX, clickY, isTouch);
     const target = exactTarget || findClosestZombie();
     if (!target) {
       ensureZombies();
@@ -2240,11 +2254,11 @@
       announcedBarrages.add(r.barrageId);
       if (announcedBarrages.size > 40) announcedBarrages.clear();
       floatingTexts.push({
-        x: Math.max(210, Math.min(viewW - 210, r.targetX)),
-        y: Math.max(95, r.targetY - 75),
-        text: 'РоСССИИИИИИИИИЯЯЯЯЯЯЯЯЯЯЯ МАТУШКААААААААА!',
+        x: Math.max(120, Math.min(viewW - 120, r.targetX)),
+        y: Math.max(78, r.targetY - 70),
+        text: viewW < 480 ? 'РОССИЯ МАТУШКА!!!' : 'РоСССИИИИИИИИИЯЯЯЯЯЯЯЯЯЯЯ МАТУШКААААААААА!',
         color: '#fef08a',
-        size: viewW < 640 ? 15 : 22,
+        size: viewW < 480 ? 15 : viewW < 760 ? 17 : 22,
         vy: -32,
         life: 1.65,
         maxLife: 1.65,
@@ -2401,8 +2415,10 @@
       }
 
       const meleeStopX = grannyEdgeX + (z.width || z.size) * 0.45;
+      const minRangedGap = viewW < 640 ? 64 : 110;
+      const rangedRatio = viewW < 640 ? Math.max(0.62, z.rangedStopRatio || 0.64) : (z.rangedStopRatio || 0.55);
       const stopX = z.isRanged
-        ? Math.max(meleeStopX + 110, viewW * (z.rangedStopRatio || 0.55))
+        ? Math.max(meleeStopX + minRangedGap, viewW * rangedRatio)
         : meleeStopX;
 
       if (z.x > stopX) {
@@ -3474,20 +3490,25 @@
     rafId = requestAnimationFrame(loop);
   }
 
-  // ===== Проверка клика/наведения на слоты помощниц (Grow Castle) =====
-  function findClickedAllySlot(x, y) {
+  // ===== Проверка клика/наведения на слоты помощниц (удобно и мышкой, и пальцем!) =====
+  function findClickedAllySlot(x, y, isTouch = false) {
+    const touchPad = isTouch ? 12 : 0;
     for (let i = slotRuntime.length - 1; i >= 0; i--) {
       const rt = slotRuntime[i];
       const def = getSlotHero(i);
       if (!def) {
-        if (Math.abs(x - rt.x) <= rt.padW * 0.6 && y >= rt.feetY - 40 && y <= rt.feetY + 18) {
+        if (
+          Math.abs(x - rt.x) <= rt.padW * 0.62 + touchPad &&
+          y >= rt.feetY - 42 - touchPad &&
+          y <= rt.feetY + 18 + touchPad
+        ) {
           return rt;
         }
       } else {
         if (
-          Math.abs(x - rt.x) <= rt.width * 0.48 &&
-          y >= rt.y - rt.height * 0.55 &&
-          y <= rt.feetY + 16
+          Math.abs(x - rt.x) <= rt.width * 0.48 + touchPad &&
+          y >= rt.y - rt.height * 0.55 - touchPad &&
+          y <= rt.feetY + 16 + touchPad
         ) {
           return rt;
         }
@@ -3531,17 +3552,18 @@
       return;
     }
 
+    const isTouch = e.pointerType === 'touch';
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    const clickedSlot = findClickedAllySlot(x, y);
+    const clickedSlot = findClickedAllySlot(x, y, isTouch);
     if (clickedSlot) {
       openSlotModal(clickedSlot.slotIndex);
       return;
     }
 
-    shootNeedle(x, y);
+    shootNeedle(x, y, isTouch);
   });
 
   // ===== Кнопки HUD и вкладок магазина =====

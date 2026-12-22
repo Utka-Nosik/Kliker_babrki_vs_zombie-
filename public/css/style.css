@@ -30,11 +30,15 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   font-family: var(--font-ui);
   background: #23160c;
   color: var(--text-light);
   overflow: hidden;
+  overscroll-behavior: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .hidden {
@@ -222,10 +226,11 @@ html, body {
   background: linear-gradient(180deg, #fff9ea 0%, #f3e2be 100%);
   color: var(--text-dark);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
   outline: none;
   user-select: text;
+  -webkit-user-select: text;
   box-shadow: inset 0 2px 4px rgba(56, 30, 10, 0.25);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -774,15 +779,17 @@ html, body {
   position: relative;
   flex: 1;
   width: 100%;
+  min-height: 0;
   overflow: hidden;
   cursor: crosshair;
-  touch-action: manipulation;
+  touch-action: none;
 }
 
 #game-canvas {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 .arena-tip {
@@ -1618,59 +1625,274 @@ html, body {
 }
 
 /* =========================================================
-   АДАПТИВНОСТЬ ДЛЯ ТЕЛЕФОНОВ
+   АДАПТИВНОСТЬ ДЛЯ ТЕЛЕФОНОВ (ПОРТРЕТ И ГОРИЗОНТАЛЬ) И ПЛАНШЕТОВ
    ========================================================= */
-@media (max-width: 780px) {
+.shop-preview-list,
+.slot-modal-body {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 900px) {
   .hud-top {
-    padding: 7px 9px;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+    gap: 6px;
+  }
+
+  .hud-left {
+    order: 1;
     gap: 7px;
   }
 
-  .hud-avatar-ring {
-    width: 36px;
-    height: 36px;
+  .hud-actions {
+    order: 2;
+    gap: 5px;
+    margin-left: auto;
   }
 
   .hud-stats {
-    gap: 5px;
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
     padding: 4px;
   }
 
   .stat-box {
-    min-width: auto;
-    padding: 4px 7px;
-    gap: 5px;
+    min-width: 0;
+    padding: 4px 5px;
+    gap: 4px;
+    border-top-width: 4px;
+    border-radius: 7px;
+    justify-content: center;
   }
 
   .stat-icon {
-    font-size: 15px;
+    font-size: 14px;
   }
 
   .stat-label {
-    font-size: 9px;
+    font-size: 8px;
+    letter-spacing: 0.1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .stat-value {
-    font-size: 13px;
+    font-size: 12.5px;
+    white-space: nowrap;
   }
 
+  .hud-avatar-ring {
+    width: 34px;
+    height: 34px;
+  }
+
+  .player-pill {
+    padding: 2px 7px;
+    font-size: 11.5px;
+  }
+
+  .save-status {
+    font-size: 9.5px;
+  }
+
+  .btn-wave-stop,
   .btn-secondary,
   .btn-danger {
     padding: 6px 9px;
-    font-size: 12px;
+    font-size: 11.5px;
+    border-radius: 8px;
   }
 
   .btn-icon {
     padding: 5px 8px;
     font-size: 14px;
+    border-radius: 8px;
+  }
+
+  .combo-bar-wrap {
+    padding: 4px 10px 6px;
+  }
+
+  #combo-label {
+    font-size: 11.5px;
   }
 
   #combo-hint {
     display: none;
   }
 
+  .combo-track {
+    height: 9px;
+  }
+
+  .peace-banner {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    justify-content: space-between;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .peace-text {
+    font-size: 11.5px;
+  }
+
+  .btn-next-wave {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+
   .arena-tip {
-    font-size: 11px;
-    bottom: 8px;
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .hud-avatar-ring {
+    width: 30px;
+    height: 30px;
+  }
+
+  .save-status {
+    display: none;
+  }
+
+  .stat-box {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 3px 2px 4px;
+    gap: 1px;
+  }
+
+  .stat-icon {
+    font-size: 13px;
+  }
+
+  .stat-label {
+    font-size: 7.5px;
+    margin-bottom: 1px;
+  }
+
+  .stat-value {
+    font-size: 11.5px;
+  }
+
+  .btn-wave-stop,
+  .btn-secondary,
+  .btn-danger {
+    padding: 6px 7px;
+    font-size: 10.5px;
+  }
+
+  .modal {
+    padding: 10px;
+  }
+
+  .shop-card,
+  .roster-modal-card,
+  .gameover-card {
+    padding: 14px 13px;
+    max-height: 92dvh;
+  }
+
+  .modal-header h2 {
+    font-size: 18px;
+  }
+
+  .shop-item {
+    padding: 9px 10px;
+    gap: 8px;
+  }
+
+  .btn-buy {
+    min-width: 84px;
+    padding: 8px 9px;
+    font-size: 12px;
+  }
+
+  .roster-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .gameover-photo-frame {
+    width: 196px;
+  }
+
+  .gameover-cat-img {
+    height: 150px;
+  }
+
+  .gameover-title {
+    font-size: 21px;
+  }
+
+  .auth-card {
+    padding: 20px 16px 18px;
+  }
+
+  .auth-logo h1 {
+    font-size: 23px;
+  }
+}
+
+/* Горизонтальный режим на телефоне (маленькая высота экрана) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-top {
+    padding: 4px 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .hud-left {
+    order: 1;
+  }
+
+  .hud-stats {
+    order: 2;
+    width: auto;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 3px 4px;
+  }
+
+  .hud-actions {
+    order: 3;
+    margin-left: 0;
+  }
+
+  .hud-avatar-ring,
+  .save-status,
+  .stat-label,
+  .arena-tip {
+    display: none;
+  }
+
+  .stat-box {
+    flex-direction: row;
+    padding: 3px 6px;
+    gap: 4px;
+    min-width: auto;
+  }
+
+  .stat-value {
+    font-size: 12px;
+  }
+
+  .combo-bar-wrap {
+    padding: 3px 10px 4px;
+  }
+
+  .combo-info {
+    margin-bottom: 2px;
+  }
+
+  .combo-track {
+    height: 7px;
   }
 }
