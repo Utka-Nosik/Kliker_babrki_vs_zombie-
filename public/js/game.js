@@ -701,13 +701,13 @@
     return { cd, duration, speedBonusPct, speedMult: 1 + speedBonusPct / 100 };
   }
 
-  // Балансные параметры ракетного удара Патриотки (крупные AOE-ракеты с длинным КД, чтобы озвучка всегда успевала!)
+  // Балансные параметры ракетного удара Патриотки (гигантские AOE-ракеты размером с бабку, КД ~17с!)
   function getPatriotkaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(9.0, 13.5 - (safeLvl - 1) * 0.32);          // 13.5с → 9.0с
-    const count = Math.min(5, 2 + Math.floor((safeLvl - 1) / 4));   // 2 → 5 крупных ракет
-    const dmg = Math.round(24 + (safeLvl - 1) * 13 + state.clickDamage * 1.25);
-    const radius = Math.min(195, 145 + (safeLvl - 1) * 4);
+    const cd = Math.max(11.5, 17.0 - (safeLvl - 1) * 0.4);          // 17.0с → 11.5с
+    const count = Math.min(4, 2 + Math.floor((safeLvl - 1) / 5));   // 2 → 4 гигантские ракеты
+    const dmg = Math.round(32 + (safeLvl - 1) * 16 + state.clickDamage * 1.5);
+    const radius = Math.min(240, 175 + (safeLvl - 1) * 5);
     return { cd, count, dmg, radius };
   }
 
@@ -2154,18 +2154,20 @@
       const targetX = Math.max(granny.x + 130, Math.min(viewW - 45, z.x + jitterX));
       const targetY = Math.max(pathBounds.topY - 10, Math.min(pathBounds.bottomY, z.y + (z.height || 80) * 0.2));
 
+      const startY = -Math.max(180, granny.height * 0.95);
+      const startX = targetX - 180 - Math.random() * 60;
       rockets.push({
         barrageId,
-        startX: targetX - 135 - Math.random() * 50,
-        startY: -110,
-        x: targetX - 135 - Math.random() * 50,
-        y: -110,
+        startX,
+        startY,
+        x: startX,
+        y: startY,
         targetX,
         targetY,
-        speed: 740 + Math.random() * 80,
+        speed: 720 + Math.random() * 75,
         damage: ps.dmg,
         radius: ps.radius,
-        delay: k * 0.26,
+        delay: k * 0.42,
         whistlePlayed: false,
       });
     }
@@ -2185,29 +2187,29 @@
 
   function detonateRocket(r) {
     sfxExplosion();
-    screenShake = Math.min(14, screenShake + 8);
+    screenShake = Math.min(20, screenShake + 13);
     explosions.push({
       x: r.targetX,
       y: r.targetY,
-      radius: 22,
+      radius: 32,
       maxRadius: r.radius,
-      life: 0.55,
-      maxLife: 0.55,
+      life: 0.65,
+      maxLife: 0.65,
     });
 
-    // Плотный огненный взрыв и клубы дыма
-    for (let i = 0; i < 24; i++) {
+    // Плотный огненный взрыв и клубы дыма от гигантской ракеты
+    for (let i = 0; i < 32; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 95 + Math.random() * 260;
+      const spd = 110 + Math.random() * 310;
       particles.push({
         x: r.targetX,
         y: r.targetY,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 85,
-        size: 7 + Math.random() * 8,
+        vy: Math.sin(ang) * spd - 105,
+        size: 9 + Math.random() * 11,
         color: i % 4 === 0 ? '#fef08a' : i % 4 === 1 ? '#f97316' : i % 4 === 2 ? '#dc2626' : '#374151',
-        life: 0.62,
-        maxLife: 0.62,
+        life: 0.72,
+        maxLife: 0.72,
       });
     }
 
@@ -2448,17 +2450,17 @@
       r.x += (dx / dist) * step;
       r.y += (dy / dist) * step;
 
-      // Густой огненно-дымовой шлейф большой ракеты
-      for (let t = 0; t < 2; t++) {
+      // Густой огненно-дымовой шлейф гигантской ракеты
+      for (let t = 0; t < 3; t++) {
         particles.push({
-          x: r.x + (Math.random() - 0.5) * 8,
-          y: r.y - 10 + (Math.random() - 0.5) * 8,
-          vx: (Math.random() - 0.5) * 42,
-          vy: -35 - Math.random() * 35,
-          size: 7 + Math.random() * 7,
-          color: t === 0 ? '#f97316' : '#cbd5e1',
-          life: 0.36,
-          maxLife: 0.36,
+          x: r.x + (Math.random() - 0.5) * 20,
+          y: r.y - 16 + (Math.random() - 0.5) * 20,
+          vx: (Math.random() - 0.5) * 60,
+          vy: -45 - Math.random() * 45,
+          size: 11 + Math.random() * 11,
+          color: t === 0 ? '#f97316' : t === 1 ? '#fef08a' : '#cbd5e1',
+          life: 0.45,
+          maxLife: 0.45,
         });
       }
     }
@@ -3188,50 +3190,52 @@
       ctx.fill();
       ctx.stroke();
 
-      // Тень падающей ракеты на земле
-      ctx.fillStyle = `rgba(0, 0, 0, ${0.15 + prog * 0.4})`;
+      // Тень гигантской падающей ракеты на земле
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.16 + prog * 0.45})`;
       ctx.beginPath();
-      ctx.ellipse(r.targetX, r.targetY, 12 + prog * 28, 5 + prog * 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(r.targetX, r.targetY, 18 + prog * 54, 8 + prog * 22, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // Сама БОЛЬШАЯ ракета (~2.2x крупнее), летящая сверху вниз!
+      // ГИГАНТСКАЯ ракета — длиной прямо с размер главной бабки!
       const ang = Math.atan2(r.targetY - r.y, r.targetX - r.x);
+      const rocketScale = Math.max(1.75, (granny.height * 0.96) / 84);
       ctx.save();
       ctx.translate(r.x, r.y);
       ctx.rotate(ang);
+      ctx.scale(rocketScale, rocketScale);
 
       // Мощное двойное пламя двигателя сзади
       ctx.fillStyle = '#f97316';
       ctx.beginPath();
       ctx.moveTo(-40, 0);
-      ctx.lineTo(-78 - Math.random() * 18, -13);
-      ctx.lineTo(-78 - Math.random() * 18, 13);
+      ctx.lineTo(-76 - Math.random() * 18, -13);
+      ctx.lineTo(-76 - Math.random() * 18, 13);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
       ctx.moveTo(-40, 0);
-      ctx.lineTo(-62 - Math.random() * 12, -7);
-      ctx.lineTo(-62 - Math.random() * 12, 7);
+      ctx.lineTo(-60 - Math.random() * 12, -7);
+      ctx.lineTo(-60 - Math.random() * 12, 7);
       ctx.closePath();
       ctx.fill();
 
       // Крупные красные стабилизаторы
       ctx.fillStyle = '#b91c1c';
       ctx.strokeStyle = '#1f2937';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(-38, -11);
-      ctx.lineTo(-50, -25);
+      ctx.lineTo(-50, -24);
       ctx.lineTo(-20, -11);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(-38, 11);
-      ctx.lineTo(-50, 25);
+      ctx.lineTo(-50, 24);
       ctx.lineTo(-20, 11);
       ctx.closePath();
       ctx.fill();
@@ -3240,16 +3244,18 @@
       // Массивный корпус ракеты
       ctx.fillStyle = '#e5e7eb';
       ctx.strokeStyle = '#1f2937';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.2;
       roundRect(ctx, -40, -13, 56, 26, 7);
       ctx.fill();
       ctx.stroke();
 
-      // Полосы и звезда на корпусе
+      // Полосы триколора на корпусе
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-26, -11.5, 9, 23);
       ctx.fillStyle = '#2563eb';
-      ctx.fillRect(-18, -11.5, 9, 23);
+      ctx.fillRect(-17, -11.5, 9, 23);
       ctx.fillStyle = '#dc2626';
-      ctx.fillRect(-9, -11.5, 9, 23);
+      ctx.fillRect(-8, -11.5, 9, 23);
 
       // Крупная красная боеголовка
       ctx.fillStyle = '#dc2626';
