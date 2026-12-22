@@ -63,15 +63,25 @@
     a.preload = 'auto';
   });
 
-  // Озвучка Татьяны из кофе (диалог из мема + короткий бафф-выкрик "Из кофе!")
+  // Озвучка Татьяны из кофе (диалог из мема + бафф-выкрик «Я Татьяна!»)
   const tatyanaDialogAudio = new Audio('/assets/tatyana-dialog.mp3');
   tatyanaDialogAudio.volume = 0.8;
   tatyanaDialogAudio.preload = 'auto';
 
-  const tatyanaBuffAudio = new Audio('/assets/tatyana-izkofe.mp3');
-  tatyanaBuffAudio.volume = 0.55;
+  const tatyanaBuffAudio = new Audio('/assets/tatyana-yatatyana.mp3');
+  tatyanaBuffAudio.volume = 0.72;
   tatyanaBuffAudio.preload = 'auto';
   let lastTatyanaBuffVoice = 0;
+
+  // Озвучка Патриотки (полный диалог на карточке + крик при ракетном ударе)
+  const patriotkaDialogAudio = new Audio('/assets/patriotka-dialog.mp3');
+  patriotkaDialogAudio.volume = 0.75;
+  patriotkaDialogAudio.preload = 'auto';
+
+  const patriotkaUltAudio = new Audio('/assets/patriotka-ult.mp3');
+  patriotkaUltAudio.volume = 0.58;
+  patriotkaUltAudio.preload = 'auto';
+  let lastPatriotkaUltVoice = 0;
 
   let lastVoiceTime = 0;
   let nextVoiceIdx = 0;
@@ -151,6 +161,10 @@
   function sfxSteal() {
     playTone(520, 210, 0.14, 'sawtooth', 0.065);
     setTimeout(() => playTone(360, 150, 0.12, 'square', 0.05), 80);
+  }
+  function sfxExplosion() {
+    playTone(135, 38, 0.32, 'sawtooth', 0.09);
+    playTone(90, 32, 0.36, 'triangle', 0.08);
   }
 
   // ===== Состояние авторизации =====
@@ -336,10 +350,12 @@
   let selectedHeroId = 'hero_tatyana'; // какая карточка выбрана в окне выбора бабки
   let dialogTimers = [];
 
-  // Бодрящий кофейный бафф команды от Татьяны из кофе
+  // Бодрящий кофейный бафф команды от Татьяны из кофе + падающие ракеты Патриотки
   let coffeeBuffTimer = 0;
   let coffeeBuffSpeedMult = 1.0;
   let coffeeWaves = [];
+  let rockets = [];
+  let explosions = [];
 
   // ===== Каталог уникальных бабок-помощниц (ставятся на любой из 4 слотов во дворе!) =====
   const HERO_DEFS = [
@@ -365,6 +381,28 @@
         { time: 7200, speaker: 'Мини-Татьяна (в кружке)', text: '«Из кофе!» ☕', mini: true, wavePose: true },
       ],
       desc: 'Стоит с кружкой кофе (а внутри ещё одна Татьяна!). Периодически машет кружкой и бодрит всю команду — ускоряет перезарядку (КД) всех бабок и поддерживает ярость!',
+    },
+    {
+      id: 'hero_patriotka',
+      code: 6,
+      kind: 'artillery',
+      icon: '🚀',
+      name: 'Патриотка',
+      role: 'Ракетный удар по площади (AOE)',
+      color: '#b91c1c',
+      baseCost: 180,
+      growth: 1.62,
+      maxLevel: 15,
+      previewImg: '/assets/patriotka-idle.png',
+      previewBuffImg: '/assets/patriotka-ult.png',
+      voiceAudio: patriotkaDialogAudio,
+      dialogue: [
+        { time: 0, speaker: 'Патриотка', text: '«Жрите, срите...»', mini: false },
+        { time: 1800, speaker: 'Патриотка', text: '«А война идёт! ВОЙНА!»', mini: false },
+        { time: 4200, speaker: 'Патриотка', text: '«Война за Россию...»', mini: false },
+        { time: 6500, speaker: 'Патриотка', text: '«МАТУШКУУУУУУ!» 🚀', mini: false, wavePose: true },
+      ],
+      desc: 'Пассивно вызывает с неба падающие ракеты, которые взрываются и наносят огромный урон по площади (AOE) всем зомби рядом!',
     },
     {
       id: 'hero_skillet',
@@ -568,13 +606,27 @@
     return { cd, duration, speedBonusPct, speedMult: 1 + speedBonusPct / 100 };
   }
 
+  // Балансные параметры ракетного удара Патриотки (AOE)
+  function getPatriotkaStats(lvl) {
+    const safeLvl = Math.max(1, lvl);
+    const cd = Math.max(5.2, 8.5 - (safeLvl - 1) * 0.24);           // 8.5с → 5.2с
+    const count = Math.min(5, 2 + Math.floor((safeLvl - 1) / 4));   // 2 → 5 ракет
+    const dmg = Math.round(14 + (safeLvl - 1) * 8 + state.clickDamage * 0.85);
+    const radius = Math.min(170, 125 + (safeLvl - 1) * 3);
+    return { cd, count, dmg, radius };
+  }
+
   function getTotalPassiveDps() {
     let dps = getAutoFireRate() * getAutoNeedleDamage();
     for (let i = 0; i < SLOT_COUNT; i++) {
       const def = getSlotHero(i);
-      if (def && def.kind === 'attacker') {
-        const lvl = getHeroLevel(def.id);
+      if (!def) continue;
+      const lvl = getHeroLevel(def.id);
+      if (def.kind === 'attacker') {
         dps += getHeroRate(def, lvl) * getHeroDamage(def, lvl);
+      } else if (def.kind === 'artillery') {
+        const ps = getPatriotkaStats(lvl);
+        dps += (ps.count * ps.dmg) / ps.cd;
       }
     }
     return dps * (coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1);
@@ -584,11 +636,13 @@
   function stopHeroDialogue() {
     dialogTimers.forEach((t) => clearTimeout(t));
     dialogTimers = [];
-    try {
-      tatyanaDialogAudio.pause();
-      tatyanaDialogAudio.currentTime = 0;
-    } catch {
-      // ignore
+    for (const audio of [tatyanaDialogAudio, patriotkaDialogAudio]) {
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -637,7 +691,7 @@
 
     const rt = slotRuntime[slotIdx];
     if (rt) {
-      rt.cooldown = def.kind === 'buffer' ? 1.8 : 0.4;
+      rt.cooldown = def.kind === 'buffer' ? 1.6 : def.kind === 'artillery' ? 1.4 : 0.4;
       floatingTexts.push({
         x: rt.x,
         y: rt.y - rt.height * 0.45,
@@ -806,6 +860,13 @@
         <span class="slot-stat-chip">☕ Ускорение КД: +${st.speedBonusPct}%</span>
         <span class="slot-stat-chip">⏱️ Длительность: ${st.duration.toFixed(1)}с</span>
         <span class="slot-stat-chip">🔄 Раз в ${st.cd.toFixed(1)}с</span>
+      `;
+    } else if (def.kind === 'artillery') {
+      const ps = getPatriotkaStats(Math.max(1, lvl));
+      statsChipsHtml = `
+        <span class="slot-stat-chip">🚀 Ракет: ${ps.count} шт.</span>
+        <span class="slot-stat-chip">💥 AOE урон: ${ps.dmg}</span>
+        <span class="slot-stat-chip">🔄 Раз в ${ps.cd.toFixed(1)}с</span>
       `;
     } else {
       const dmg = getHeroDamage(def, Math.max(1, lvl));
@@ -977,7 +1038,9 @@
         const extraDesc =
           def.kind === 'buffer'
             ? `Ускоряет КД команды на +${getTatyanaStats(Math.max(1, lvl)).speedBonusPct}%`
-            : `${getHeroDamage(def, Math.max(1, lvl))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
+            : def.kind === 'artillery'
+              ? `${getPatriotkaStats(Math.max(1, lvl)).count} ракеты по ${getPatriotkaStats(Math.max(1, lvl)).dmg} AOE урона`
+              : `${getHeroDamage(def, Math.max(1, lvl))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
 
         const row = document.createElement('div');
         row.className = 'shop-item';
@@ -1335,6 +1398,8 @@
 
     zombies = [];
     needles = [];
+    rockets = [];
+    explosions = [];
     stolenFx = [];
     particles = [];
     floatingTexts = [];
@@ -1942,7 +2007,7 @@
     floatingTexts.push({
       x: rt.x,
       y: rt.y - rt.height * 0.56,
-      text: `☕ БОДРОСТЬ! КД +${st.speedBonusPct}%`,
+      text: `☕ Я ТАТЬЯНА! КД +${st.speedBonusPct}%`,
       color: '#fde047',
       size: 18,
       vy: -52,
@@ -1966,10 +2031,10 @@
       });
     }
 
-    // Приятный звук + иногда коронная фраза «Из кофе!»
+    // Приятный звук + коронная фраза «Я Татьяна!» при баффе команды
     playTone(520, 880, 0.14, 'triangle', 0.055);
     const now = performance.now();
-    if (soundEnabled && now - lastTatyanaBuffVoice > 16000) {
+    if (soundEnabled && now - lastTatyanaBuffVoice > 7500) {
       lastTatyanaBuffVoice = now;
       try {
         tatyanaBuffAudio.currentTime = 0;
@@ -1977,6 +2042,109 @@
       } catch {
         // ignore
       }
+    }
+  }
+
+  // ===== Ракетный удар Патриотки с неба (AOE урон!) =====
+  let nextBarrageId = 1;
+  const announcedBarrages = new Set();
+
+  function triggerPatriotkaBarrage(rt, lvl) {
+    if (zombies.length === 0) return;
+    const ps = getPatriotkaStats(lvl);
+    rt.buffAnimTimer = 1.65;
+    const barrageId = nextBarrageId++;
+
+    // Выбираем цели среди зомби на дорожке (чтобы ракеты падали точно в толпу!)
+    const sortedZombies = [...zombies].sort((a, b) => a.x - b.x);
+    for (let k = 0; k < ps.count; k++) {
+      const z = sortedZombies[k % sortedZombies.length];
+      const jitterX = k >= sortedZombies.length ? (Math.random() - 0.5) * 70 : (Math.random() - 0.5) * 24;
+      const targetX = Math.max(granny.x + 120, Math.min(viewW - 40, z.x + jitterX));
+      const targetY = Math.max(pathBounds.topY - 10, Math.min(pathBounds.bottomY, z.y + (z.height || 80) * 0.2));
+
+      rockets.push({
+        barrageId,
+        x: targetX - 95 - Math.random() * 45,
+        y: -70 - k * 90,
+        targetX,
+        targetY,
+        speed: 780 + Math.random() * 90,
+        damage: ps.dmg,
+        radius: ps.radius,
+        delay: k * 0.16,
+      });
+    }
+
+    // Коронный крик Патриотки при залпе
+    const now = performance.now();
+    if (soundEnabled && now - lastPatriotkaUltVoice > 11000) {
+      lastPatriotkaUltVoice = now;
+      try {
+        patriotkaUltAudio.currentTime = 0;
+        patriotkaUltAudio.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function detonateRocket(r) {
+    sfxExplosion();
+    explosions.push({
+      x: r.targetX,
+      y: r.targetY,
+      radius: 16,
+      maxRadius: r.radius,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+
+    // Огненные осколки взрыва
+    for (let i = 0; i < 16; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 90 + Math.random() * 230;
+      particles.push({
+        x: r.targetX,
+        y: r.targetY,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 65,
+        size: 5 + Math.random() * 6,
+        color: i % 3 === 0 ? '#fef08a' : i % 3 === 1 ? '#f97316' : '#dc2626',
+        life: 0.5,
+        maxLife: 0.5,
+      });
+    }
+
+    // AOE урон ВСЕМ зомби в радиусе взрыва!
+    const victims = zombies.filter((z) => {
+      const zx = z.x;
+      const zy = z.y + (z.height || 80) * 0.15;
+      return Math.hypot(zx - r.targetX, zy - r.targetY) <= r.radius + (z.width || 60) * 0.35;
+    });
+
+    let dealtAny = false;
+    for (const v of victims) {
+      if (zombies.includes(v)) {
+        dealtAny = true;
+        damageZombie(v, r.damage, true, true, { extraKnockback: 14 });
+      }
+    }
+
+    // Коронный текст «РоСССИИИИИИИИИЯЯЯЯЯЯЯЯЯЯЯ МАТУШКААААААААА!» появляется ТОЛЬКО при нанесении урона ракетой!
+    if (dealtAny && !announcedBarrages.has(r.barrageId)) {
+      announcedBarrages.add(r.barrageId);
+      if (announcedBarrages.size > 40) announcedBarrages.clear();
+      floatingTexts.push({
+        x: Math.max(210, Math.min(viewW - 210, r.targetX)),
+        y: Math.max(95, r.targetY - 75),
+        text: 'РоСССИИИИИИИИИЯЯЯЯЯЯЯЯЯЯЯ МАТУШКААААААААА!',
+        color: '#fef08a',
+        size: viewW < 640 ? 15 : 22,
+        vy: -32,
+        life: 1.65,
+        maxLife: 1.65,
+      });
     }
   }
 
@@ -2045,6 +2213,14 @@
         if (rt.cooldown <= 0 && zombies.length > 0) {
           rt.cooldown = st.cd;
           triggerTatyanaCoffeeBuff(rt, lvl);
+        }
+      } else if (def.kind === 'artillery') {
+        const ps = getPatriotkaStats(lvl);
+        rt.maxCooldown = ps.cd;
+        rt.cooldown -= dt * teamCdMult;
+        if (rt.cooldown <= 0 && zombies.length > 0) {
+          rt.cooldown = ps.cd;
+          triggerPatriotkaBarrage(rt, lvl);
         }
       } else if (zombies.length > 0) {
         const rate = getHeroRate(def, lvl) * teamCdMult;
@@ -2151,6 +2327,51 @@
       if (fx.progress >= 1) {
         stolenFx.splice(i, 1);
       }
+    }
+
+    // Полёт падающих с неба ракет Патриотки и взрывы
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      if (r.delay > 0) {
+        r.delay -= dt;
+        continue;
+      }
+      const dx = r.targetX - r.x;
+      const dy = r.targetY - r.y;
+      const dist = Math.hypot(dx, dy);
+      const step = r.speed * dt;
+      if (dist <= step + 8) {
+        rockets.splice(i, 1);
+        detonateRocket(r);
+        continue;
+      }
+      r.x += (dx / dist) * step;
+      r.y += (dy / dist) * step;
+
+      // Дымовой/огненный шлейф ракеты
+      if (Math.random() < 0.7) {
+        particles.push({
+          x: r.x,
+          y: r.y - 6,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -30 - Math.random() * 25,
+          size: 4 + Math.random() * 4,
+          color: Math.random() < 0.5 ? '#f97316' : '#e2e8f0',
+          life: 0.28,
+          maxLife: 0.28,
+        });
+      }
+    }
+
+    for (let i = explosions.length - 1; i >= 0; i--) {
+      const ex = explosions[i];
+      ex.life -= dt;
+      if (ex.life <= 0) {
+        explosions.splice(i, 1);
+        continue;
+      }
+      const p = 1 - ex.life / ex.maxLife;
+      ex.radius = 16 + (ex.maxRadius - 16) * p;
     }
 
     // Полёт спиц
@@ -2349,6 +2570,8 @@
       let sprite = null;
       if (def.id === 'hero_tatyana' && rt.buffAnimTimer > 0 && window.SPRITES.heroes.hero_tatyana_buff) {
         sprite = window.SPRITES.heroes.hero_tatyana_buff;
+      } else if (def.id === 'hero_patriotka' && rt.buffAnimTimer > 0 && window.SPRITES.heroes.hero_patriotka_ult) {
+        sprite = window.SPRITES.heroes.hero_patriotka_ult;
       } else if (window.SPRITES.heroes && window.SPRITES.heroes[def.id]) {
         sprite = window.SPRITES.heroes[def.id];
       }
@@ -2365,8 +2588,10 @@
 
       if (sprite) {
         const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
-        // Татьяна с кружкой чуть крупнее для отличной читаемости мини-Татьяны в кружке!
-        const drawH = def.id === 'hero_tatyana' ? rt.height * 1.12 : rt.height;
+        const drawH =
+          def.id === 'hero_tatyana' || def.id === 'hero_patriotka'
+            ? rt.height * 1.12
+            : rt.height;
         const drawW = drawH * aspect;
         ctx.drawImage(sprite, ax - drawW / 2, rt.feetY - drawH + 8 + waveBob, drawW, drawH);
       } else {
@@ -2395,8 +2620,8 @@
         ctx.restore();
       }
 
-      // Полоска зарядки кофейного баффа под Татьяной
-      if (def.kind === 'buffer' && rt.maxCooldown > 0) {
+      // Полоска зарядки способности под Татьяной (кофе) и Патриоткой (ракеты)
+      if ((def.kind === 'buffer' || def.kind === 'artillery') && rt.maxCooldown > 0) {
         const charge = Math.max(0, Math.min(1, 1 - rt.cooldown / rt.maxCooldown));
         const bw = 54;
         const bh = 6;
@@ -2405,7 +2630,10 @@
         ctx.fillStyle = 'rgba(20, 10, 4, 0.78)';
         roundRect(ctx, bx, by, bw, bh, 3);
         ctx.fill();
-        ctx.fillStyle = rt.buffAnimTimer > 0 ? '#fde047' : '#f59e0b';
+        ctx.fillStyle =
+          def.kind === 'artillery'
+            ? (rt.buffAnimTimer > 0 ? '#fde047' : '#ef4444')
+            : (rt.buffAnimTimer > 0 ? '#fde047' : '#f59e0b');
         roundRect(ctx, bx + 1, by + 1, (bw - 2) * charge, bh - 2, 2);
         ctx.fill();
       }
@@ -2841,12 +3069,103 @@
     context.closePath();
   }
 
+  function drawRocketsAndExplosions() {
+    // Красные прицелы на земле и падающие сверху ракеты Патриотки
+    for (const r of rockets) {
+      if (r.delay > 0) continue;
+
+      // Прицел на дорожке в точке падения
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(r.targetX, r.targetY, r.radius * 0.42, r.radius * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Сама ракета, летящая сверху вниз
+      const ang = Math.atan2(r.targetY - r.y, r.targetX - r.x);
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.rotate(ang);
+
+      // Пламя двигателя сзади
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(-38 - Math.random() * 8, -5);
+      ctx.lineTo(-38 - Math.random() * 8, 5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Стабилизаторы
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(-18, -5);
+      ctx.lineTo(-24, -12);
+      ctx.lineTo(-10, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-18, 5);
+      ctx.lineTo(-24, 12);
+      ctx.lineTo(-10, 5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Корпус ракеты
+      ctx.fillStyle = '#e5e7eb';
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 2;
+      roundRect(ctx, -20, -6, 30, 12, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Красная боеголовка
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(9, -6);
+      ctx.lineTo(9, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Взрывные волны AOE
+    for (const ex of explosions) {
+      const ratio = ex.life / ex.maxLife;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ratio * 0.85);
+
+      const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.radius);
+      grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+      grad.addColorStop(0.45, 'rgba(249, 115, 22, 0.65)');
+      grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ex.x, ex.y, ex.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4 * ratio;
+      ctx.beginPath();
+      ctx.arc(ex.x, ex.y, ex.radius * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function render() {
     drawBackground();
     drawDefenseSquad();
     drawZombies();
     drawCoins();
     drawNeedles();
+    drawRocketsAndExplosions();
     drawParticles();
     drawFloatingTexts();
     drawDamageVignette();
@@ -2983,6 +3302,8 @@
     coffeeBuffTimer = 0;
     coffeeBuffSpeedMult = 1.0;
     coffeeWaves = [];
+    rockets = [];
+    explosions = [];
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;
