@@ -62,6 +62,17 @@
     a.volume = 0.55;
     a.preload = 'auto';
   });
+
+  // Озвучка Татьяны из кофе (диалог из мема + короткий бафф-выкрик "Из кофе!")
+  const tatyanaDialogAudio = new Audio('/assets/tatyana-dialog.mp3');
+  tatyanaDialogAudio.volume = 0.8;
+  tatyanaDialogAudio.preload = 'auto';
+
+  const tatyanaBuffAudio = new Audio('/assets/tatyana-izkofe.mp3');
+  tatyanaBuffAudio.volume = 0.55;
+  tatyanaBuffAudio.preload = 'auto';
+  let lastTatyanaBuffVoice = 0;
+
   let lastVoiceTime = 0;
   let nextVoiceIdx = 0;
 
@@ -321,19 +332,49 @@
   }
 
   let shopActiveTab = 'upgrades';
-  let activeSlotId = null;
+  let activeSlotIndex = null;       // 0..3 — какой слот во дворе сейчас открыт
+  let selectedHeroId = 'hero_tatyana'; // какая карточка выбрана в окне выбора бабки
+  let dialogTimers = [];
 
-  // ===== 4 слота бабок-помощниц в стиле Grow Castle =====
-  // (сейчас стоят аккуратные заглушки — спрайты легко подставляются в sprites.js -> allies)
-  const ALLY_DEFS = [
+  // Бодрящий кофейный бафф команды от Татьяны из кофе
+  let coffeeBuffTimer = 0;
+  let coffeeBuffSpeedMult = 1.0;
+  let coffeeWaves = [];
+
+  // ===== Каталог уникальных бабок-помощниц (ставятся на любой из 4 слотов во дворе!) =====
+  const HERO_DEFS = [
     {
-      id: 'ally_0',
-      slotNum: 1,
+      id: 'hero_tatyana',
+      code: 1,
+      kind: 'buffer',
+      icon: '☕',
+      name: 'Татьяна из кофе',
+      role: 'Бодрящий бафф команды',
+      color: '#c2410c',
+      baseCost: 120,
+      growth: 1.62,
+      maxLevel: 15,
+      previewImg: '/assets/tatyana-idle.png',
+      previewBuffImg: '/assets/tatyana-buff.png',
+      voiceAudio: tatyanaDialogAudio,
+      dialogue: [
+        { time: 0, speaker: 'Татьяна', text: '«А это кто?»', mini: false },
+        { time: 1800, speaker: 'Мини-Татьяна (в кружке)', text: '«Я Татьяна!»', mini: true },
+        { time: 3500, speaker: 'Татьяна', text: '«Я тоже Татьяна!»', mini: false },
+        { time: 5400, speaker: 'Татьяна', text: '«Откуда ты взялась?»', mini: false },
+        { time: 7200, speaker: 'Мини-Татьяна (в кружке)', text: '«Из кофе!» ☕', mini: true, wavePose: true },
+      ],
+      desc: 'Стоит с кружкой кофе (а внутри ещё одна Татьяна!). Периодически машет кружкой и бодрит всю команду — ускоряет перезарядку (КД) всех бабок и поддерживает ярость!',
+    },
+    {
+      id: 'hero_skillet',
+      code: 2,
+      kind: 'attacker',
       icon: '🍳',
       name: 'Бабка со сковородой',
       role: 'Тяжёлый урон и отброс',
       color: '#ea580c',
-      baseCost: 80,
+      baseCost: 85,
       growth: 1.55,
       maxLevel: 20,
       baseRate: 0.95,
@@ -344,16 +385,20 @@
       slowSec: 0,
       priority: 'closest',
       projectile: 'skillet',
+      dialogue: [
+        { time: 0, speaker: 'Бабка со сковородой', text: '«Щас как огрею чугунной — мало не покажется!»', mini: false },
+      ],
       desc: 'Кидает тяжёлые сковородки — большой урон и сильный отброс зомби назад.',
     },
     {
-      id: 'ally_1',
-      slotNum: 2,
+      id: 'hero_pickles',
+      code: 3,
+      kind: 'attacker',
       icon: '🥒',
       name: 'Бабка-Огородница',
       role: 'Замедление врагов',
       color: '#16a34a',
-      baseCost: 110,
+      baseCost: 115,
       growth: 1.58,
       maxLevel: 20,
       baseRate: 0.85,
@@ -364,16 +409,20 @@
       slowSec: 2.6,
       priority: 'fastest',
       projectile: 'pickle',
+      dialogue: [
+        { time: 0, speaker: 'Бабка-Огородница', text: '«На-ка рассольчику домашнего, притормози!»', mini: false },
+      ],
       desc: 'Швыряет банки с огурцами — замедляет зомби на 35% (и их ходьбу, и удары!).',
     },
     {
-      id: 'ally_2',
-      slotNum: 3,
+      id: 'hero_yarn',
+      code: 4,
+      kind: 'attacker',
       icon: '🧶',
       name: 'Бабка-Скорострелка',
       role: 'Быстрая стрельба',
       color: '#9333ea',
-      baseCost: 160,
+      baseCost: 165,
       growth: 1.6,
       maxLevel: 20,
       baseRate: 2.1,
@@ -384,16 +433,20 @@
       slowSec: 0,
       priority: 'closest',
       projectile: 'yarn',
+      dialogue: [
+        { time: 0, speaker: 'Бабка-Скорострелка', text: '«Я носок за минуту вяжу — и этих свяжу!»', mini: false },
+      ],
       desc: 'Засыпает дорогу частыми клубками пряжи — стабильный высокий ДПС.',
     },
     {
-      id: 'ally_3',
-      slotNum: 4,
+      id: 'hero_sniper',
+      code: 5,
+      kind: 'attacker',
       icon: '🥿',
       name: 'Бабка-Снайпер',
       role: 'Охотник на Мошенников и Врачей',
       color: '#dc2626',
-      baseCost: 220,
+      baseCost: 225,
       growth: 1.62,
       maxLevel: 20,
       baseRate: 0.72,
@@ -404,13 +457,17 @@
       slowSec: 0,
       priority: 'priority_threat',
       projectile: 'slipper',
+      dialogue: [
+        { time: 0, speaker: 'Бабка-Снайпер', text: '«Тапок через весь двор долетит — прямо в лоб Мошеннику!»', mini: false },
+      ],
       desc: 'Метко бьёт тапком в первую очередь по Мошенникам и Врачам с огромным уроном!',
     },
   ];
 
-  // Runtime-состояние позиций и таймеров слотов помощниц
-  const allyRuntime = ALLY_DEFS.map((def) => ({
-    id: def.id,
+  const SLOT_COUNT = 4;
+  // Runtime-позиции и таймеры 4 мест во дворе около главной бабки
+  const slotRuntime = Array.from({ length: SLOT_COUNT }, (_, idx) => ({
+    slotIndex: idx,
     x: 90,
     y: 300,
     feetY: 360,
@@ -418,62 +475,229 @@
     height: 120,
     padW: 72,
     padH: 26,
-    cooldown: 0.5 + Math.random() * 0.5,
+    cooldown: 0.6 + idx * 0.25,
+    maxCooldown: 1.0,
     recoil: 0,
+    buffAnimTimer: 0,
     hovered: false,
   }));
 
-  function getAllyLevel(id) {
-    return getUpgradeLevel(id);
+  function getHeroById(id) {
+    return HERO_DEFS.find((h) => h.id === id) || null;
   }
 
-  function getAllyCost(def, lvl) {
+  function getHeroByCode(code) {
+    return HERO_DEFS.find((h) => h.code === code) || null;
+  }
+
+  function getHeroLevel(heroId) {
+    return getUpgradeLevel(heroId);
+  }
+
+  function getSlotHeroCode(slotIdx) {
+    return getUpgradeLevel(`slot_${slotIdx}`);
+  }
+
+  function getSlotHero(slotIdx) {
+    const code = getSlotHeroCode(slotIdx);
+    if (!code) return null;
+    const def = getHeroByCode(code);
+    if (!def || getHeroLevel(def.id) <= 0) return null;
+    return def;
+  }
+
+  function findSlotOfHero(heroId) {
+    const def = getHeroById(heroId);
+    if (!def) return -1;
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      if (getSlotHeroCode(i) === def.code) return i;
+    }
+    return -1;
+  }
+
+  function findFirstFreeSlot() {
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      if (!getSlotHero(i)) return i;
+    }
+    return -1;
+  }
+
+  function migrateLegacyAllies() {
+    if (!state.upgrades || typeof state.upgrades !== 'object') return;
+    const legacyMap = [
+      ['ally_0', 'hero_skillet', 2, 0],
+      ['ally_1', 'hero_pickles', 3, 1],
+      ['ally_2', 'hero_yarn', 4, 2],
+      ['ally_3', 'hero_sniper', 5, 3],
+    ];
+    let migrated = false;
+    for (const [oldKey, newKey, code, slotIdx] of legacyMap) {
+      const oldLvl = Number(state.upgrades[oldKey]) || 0;
+      if (oldLvl > 0 && !(Number(state.upgrades[newKey]) > 0)) {
+        state.upgrades[newKey] = oldLvl;
+        if (!state.upgrades[`slot_${slotIdx}`]) {
+          state.upgrades[`slot_${slotIdx}`] = code;
+        }
+        state.upgrades[oldKey] = 0;
+        migrated = true;
+      }
+    }
+    if (migrated) markDirty(false);
+  }
+
+  function getHeroCost(def, lvl) {
     return Math.round(def.baseCost * Math.pow(def.growth, lvl));
   }
 
-  function getAllyDamage(def, lvl) {
-    if (lvl <= 0) return 0;
+  function getHeroDamage(def, lvl) {
+    if (lvl <= 0 || def.kind === 'buffer') return 0;
     return Math.round(def.baseDmg + (lvl - 1) * def.dmgPerLvl + state.clickDamage * 0.2);
   }
 
-  function getAllyRate(def, lvl) {
-    if (lvl <= 0) return 0;
+  function getHeroRate(def, lvl) {
+    if (lvl <= 0 || def.kind === 'buffer') return 0;
     return Math.min(5.0, def.baseRate + (lvl - 1) * def.ratePerLvl);
+  }
+
+  // Балансные параметры баффа Татьяны из кофе
+  function getTatyanaStats(lvl) {
+    const safeLvl = Math.max(1, lvl);
+    const cd = Math.max(6.0, 9.5 - (safeLvl - 1) * 0.25);           // 9.5с → 6.0с
+    const duration = Math.min(5.8, 3.8 + (safeLvl - 1) * 0.14);     // 3.8с → 5.8с
+    const speedBonusPct = Math.min(84, 28 + (safeLvl - 1) * 4);     // +28% → +84% ускорение КД
+    return { cd, duration, speedBonusPct, speedMult: 1 + speedBonusPct / 100 };
   }
 
   function getTotalPassiveDps() {
     let dps = getAutoFireRate() * getAutoNeedleDamage();
-    for (const def of ALLY_DEFS) {
-      const lvl = getAllyLevel(def.id);
-      if (lvl > 0) {
-        dps += getAllyRate(def, lvl) * getAllyDamage(def, lvl);
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const def = getSlotHero(i);
+      if (def && def.kind === 'attacker') {
+        const lvl = getHeroLevel(def.id);
+        dps += getHeroRate(def, lvl) * getHeroDamage(def, lvl);
       }
     }
-    return dps;
+    return dps * (coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1);
   }
 
-  function buyOrUpgradeAlly(id) {
-    const def = ALLY_DEFS.find((a) => a.id === id);
+  // ===== Проигрывание голоса и синхронных реплик в окне карточки =====
+  function stopHeroDialogue() {
+    dialogTimers.forEach((t) => clearTimeout(t));
+    dialogTimers = [];
+    try {
+      tatyanaDialogAudio.pause();
+      tatyanaDialogAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+  }
+
+  function playHeroDialogue(def) {
+    stopHeroDialogue();
+    if (!def || !Array.isArray(def.dialogue)) return;
+
+    const linesEls = slotModalBody ? slotModalBody.querySelectorAll('.dialogue-line') : [];
+    const modelImg = slotModalBody ? slotModalBody.querySelector('#showcase-model-img') : null;
+
+    if (def.voiceAudio && soundEnabled) {
+      try {
+        def.voiceAudio.currentTime = 0;
+        def.voiceAudio.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
+
+    def.dialogue.forEach((line, idx) => {
+      const tid = setTimeout(() => {
+        linesEls.forEach((el, i) => {
+          el.classList.toggle('active', i === idx);
+          if (i < idx) el.classList.add('spoken');
+        });
+        if (modelImg && def.previewBuffImg && def.previewImg) {
+          modelImg.src = line.wavePose ? def.previewBuffImg : def.previewImg;
+        }
+      }, line.time);
+      dialogTimers.push(tid);
+    });
+  }
+
+  // ===== Покупка, установка на слот и улучшение бабок =====
+  function assignHeroToSlot(heroId, slotIdx) {
+    const def = getHeroById(heroId);
+    if (!def || slotIdx < 0 || slotIdx >= SLOT_COUNT) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+
+    // Если эта бабка уже стояла на другом слоте — переносим её сюда
+    const oldSlot = findSlotOfHero(heroId);
+    if (oldSlot !== -1 && oldSlot !== slotIdx) {
+      state.upgrades[`slot_${oldSlot}`] = 0;
+    }
+    state.upgrades[`slot_${slotIdx}`] = def.code;
+
+    const rt = slotRuntime[slotIdx];
+    if (rt) {
+      rt.cooldown = def.kind === 'buffer' ? 1.8 : 0.4;
+      floatingTexts.push({
+        x: rt.x,
+        y: rt.y - rt.height * 0.45,
+        text: `${def.icon} НА ПОСТУ!`,
+        color: '#fde047',
+        size: 17,
+        vy: -55,
+        life: 1.0,
+        maxLife: 1.0,
+      });
+    }
+    updateHUD();
+    markDirty(true);
+  }
+
+  function removeHeroFromSlot(slotIdx) {
+    if (slotIdx < 0 || slotIdx >= SLOT_COUNT) return;
+    if (!state.upgrades) state.upgrades = {};
+    state.upgrades[`slot_${slotIdx}`] = 0;
+    updateHUD();
+    if (!slotModal.classList.contains('hidden')) renderSlotModal(false);
+    if (!shopModal.classList.contains('hidden')) renderShop();
+    markDirty(true);
+  }
+
+  function buyOrUpgradeHero(heroId, targetSlotIdx = null) {
+    const def = getHeroById(heroId);
     if (!def) return;
-    const lvl = getAllyLevel(id);
+    const lvl = getHeroLevel(heroId);
     if (lvl >= def.maxLevel) return;
 
-    const cost = getAllyCost(def, lvl);
+    const cost = getHeroCost(def, lvl);
     if (state.coins < cost) return;
 
     state.coins -= cost;
     if (!state.upgrades || typeof state.upgrades !== 'object') {
       state.upgrades = {};
     }
-    state.upgrades[id] = lvl + 1;
+    state.upgrades[heroId] = lvl + 1;
+
+    // При покупке сразу ставим в выбранный слот (или в первый свободный)
+    let placedSlot = findSlotOfHero(heroId);
+    if (targetSlotIdx !== null && targetSlotIdx >= 0 && targetSlotIdx < SLOT_COUNT) {
+      assignHeroToSlot(heroId, targetSlotIdx);
+      placedSlot = targetSlotIdx;
+    } else if (placedSlot === -1) {
+      const freeSlot = findFirstFreeSlot();
+      if (freeSlot !== -1) {
+        assignHeroToSlot(heroId, freeSlot);
+        placedSlot = freeSlot;
+      }
+    }
 
     sfxBuy();
-    const rt = allyRuntime.find((r) => r.id === id);
-    if (rt) {
+    if (lvl > 0 && placedSlot !== -1) {
+      const rt = slotRuntime[placedSlot];
       floatingTexts.push({
         x: rt.x,
         y: rt.y - rt.height * 0.45,
-        text: lvl === 0 ? `${def.icon} НАНЯТА!` : `${def.icon} УР. ${lvl + 1}!`,
+        text: `${def.icon} УР. ${lvl + 1}!`,
         color: '#fde047',
         size: 18,
         vy: -55,
@@ -484,60 +708,202 @@
 
     updateHUD();
     if (!shopModal.classList.contains('hidden')) renderShop();
-    if (activeSlotId === id && !slotModal.classList.contains('hidden')) {
-      renderSlotModal(id);
-    }
+    if (!slotModal.classList.contains('hidden')) renderSlotModal(false);
     markDirty(true);
   }
 
-  function openSlotModal(id) {
-    activeSlotId = id;
-    renderSlotModal(id);
+  function openSlotModal(slotIdx, preselectHeroId = null) {
+    activeSlotIndex = slotIdx;
+    const currentInSlot = getSlotHero(slotIdx);
+    selectedHeroId = preselectHeroId || (currentInSlot ? currentInSlot.id : 'hero_tatyana');
     slotModal.classList.remove('hidden');
+    renderSlotModal(true);
   }
 
   function closeSlotModal() {
-    activeSlotId = null;
+    stopHeroDialogue();
+    activeSlotIndex = null;
     slotModal.classList.add('hidden');
   }
 
-  function renderSlotModal(id) {
-    const def = ALLY_DEFS.find((a) => a.id === id);
-    if (!def || !slotModalBody) return;
-    const lvl = getAllyLevel(id);
-    const isHired = lvl > 0;
-    const isMax = lvl >= def.maxLevel;
-    const cost = getAllyCost(def, lvl);
-    const curDmg = isHired ? getAllyDamage(def, lvl) : getAllyDamage(def, 1);
-    const curRate = isHired ? getAllyRate(def, lvl) : getAllyRate(def, 1);
+  function renderSlotModal(autoPlayDialogue = false) {
+    if (activeSlotIndex === null || !slotModalBody) return;
+    const slotIdx = activeSlotIndex;
+    const currentInSlot = getSlotHero(slotIdx);
+    slotModalTitle.textContent = `👵 Место #${slotIdx + 1} — Выбор бабки`;
+    slotModalBody.innerHTML = '';
 
-    slotModalTitle.textContent = `${def.icon} Слот #${def.slotNum}: ${def.name}`;
-    slotModalBody.innerHTML = `
-      <div class="slot-summary">
-        <span class="slot-summary-role">${def.role} • ${isHired ? `Уровень ${lvl}/${def.maxLevel}` : 'Свободное место'}</span>
-        <p>${def.desc}</p>
+    // 1. Сетка карточек всех бабок-помощниц
+    const grid = document.createElement('div');
+    grid.className = 'roster-cards-grid';
+
+    for (const def of HERO_DEFS) {
+      const lvl = getHeroLevel(def.id);
+      const placedIdx = findSlotOfHero(def.id);
+      const isSelected = def.id === selectedHeroId;
+      const isHere = placedIdx === slotIdx;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'roster-card' + (isSelected ? ' selected' : '') + (isHere ? ' placed-here' : '');
+
+      const thumbHtml = def.previewImg
+        ? `<img src="${def.previewImg}" alt="${def.name}" />`
+        : `<span>${def.icon}</span>`;
+
+      let tagText = `${getHeroCost(def, 0)} 🪙`;
+      let tagCls = '';
+      if (isHere) {
+        tagText = `Тут • Ур.${lvl}`;
+        tagCls = ' tag-here';
+      } else if (placedIdx !== -1) {
+        tagText = `Слот #${placedIdx + 1}`;
+      } else if (lvl > 0) {
+        tagText = `Куплена • Ур.${lvl}`;
+      }
+
+      card.innerHTML = `
+        <div class="roster-card-thumb">${thumbHtml}</div>
+        <div class="roster-card-name">${def.name}</div>
+        <span class="roster-card-tag${tagCls}">${tagText}</span>
+      `;
+
+      card.addEventListener('click', () => {
+        selectedHeroId = def.id;
+        renderSlotModal(true);
+      });
+      grid.appendChild(card);
+    }
+    slotModalBody.appendChild(grid);
+
+    // 2. Витрина выбранной бабки: моделька + живой диалог с голосом + статы + кнопки
+    const def = getHeroById(selectedHeroId) || HERO_DEFS[0];
+    const lvl = getHeroLevel(def.id);
+    const isBought = lvl > 0;
+    const isMax = lvl >= def.maxLevel;
+    const cost = getHeroCost(def, lvl);
+    const placedIdx = findSlotOfHero(def.id);
+    const isHere = placedIdx === slotIdx;
+
+    const showcase = document.createElement('div');
+    showcase.className = 'hero-showcase';
+
+    const modelHtml = def.previewImg
+      ? `<img id="showcase-model-img" class="hero-model-img" src="${def.previewImg}" alt="${def.name}" />`
+      : `<div class="hero-model-placeholder" style="background:${def.color}"><span>${def.icon}</span><div>СПРАЙТ</div></div>`;
+
+    const linesHtml = (def.dialogue || [])
+      .map(
+        (l) =>
+          `<div class="dialogue-line${l.mini ? ' mini' : ''}"><strong>${l.speaker}:</strong> ${l.text}</div>`
+      )
+      .join('');
+
+    let statsChipsHtml = '';
+    if (def.kind === 'buffer') {
+      const st = getTatyanaStats(Math.max(1, lvl));
+      statsChipsHtml = `
+        <span class="slot-stat-chip">☕ Ускорение КД: +${st.speedBonusPct}%</span>
+        <span class="slot-stat-chip">⏱️ Длительность: ${st.duration.toFixed(1)}с</span>
+        <span class="slot-stat-chip">🔄 Раз в ${st.cd.toFixed(1)}с</span>
+      `;
+    } else {
+      const dmg = getHeroDamage(def, Math.max(1, lvl));
+      const rate = getHeroRate(def, Math.max(1, lvl));
+      statsChipsHtml = `
+        <span class="slot-stat-chip">⚔️ Урон: ${dmg}</span>
+        <span class="slot-stat-chip">⚡ Скорость: ${rate.toFixed(1)}/с</span>
+        ${def.slowSec > 0 ? `<span class="slot-stat-chip">❄️ Замедл.: 35%</span>` : ''}
+      `;
+    }
+
+    showcase.innerHTML = `
+      <div class="hero-model-stage">${modelHtml}</div>
+      <div class="hero-details-col">
+        <div class="hero-header-row">
+          <h3>${def.icon} ${def.name}</h3>
+          <span class="shop-item-lvl">${isBought ? `Ур. ${lvl}/${def.maxLevel}` : def.role}</span>
+        </div>
+
+        <div class="hero-dialogue-box">
+          <div class="hero-dialogue-head">
+            <span class="dialogue-speaker">💬 Диалог персонажа</span>
+            ${def.voiceAudio ? `<button type="button" id="btn-replay-dialog" class="btn-replay-voice">🔊 Повторить голос</button>` : ''}
+          </div>
+          <div class="dialogue-lines">${linesHtml}</div>
+        </div>
+
+        <div class="hero-ability-desc">${def.desc}</div>
         <div class="slot-summary-stats">
-          <span class="slot-stat-chip">⚔️ Урон: ${curDmg}</span>
-          <span class="slot-stat-chip">⚡ Скорость: ${curRate.toFixed(1)}/с</span>
-          <span class="slot-stat-chip">🪙 Кошелёк: ${state.coins.toLocaleString('ru-RU')}</span>
+          ${statsChipsHtml}
+          <span class="slot-stat-chip">🪙 У тебя: ${state.coins.toLocaleString('ru-RU')}</span>
         </div>
       </div>
     `;
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-buy slot-action-btn' + (isMax ? ' maxed' : '');
-    if (isMax) {
-      btn.textContent = 'МАКСИМАЛЬНЫЙ УРОВЕНЬ';
-      btn.disabled = true;
-    } else {
-      btn.textContent = isHired
-        ? `Улучшить до ур. ${lvl + 1} (${cost.toLocaleString('ru-RU')} 🪙)`
-        : `Нанять на слот #${def.slotNum} (${cost.toLocaleString('ru-RU')} 🪙)`;
-      btn.disabled = state.coins < cost;
-      btn.addEventListener('click', () => buyOrUpgradeAlly(def.id));
+    slotModalBody.appendChild(showcase);
+
+    const replayBtn = showcase.querySelector('#btn-replay-dialog');
+    if (replayBtn) {
+      replayBtn.addEventListener('click', () => playHeroDialogue(def));
     }
-    slotModalBody.appendChild(btn);
+
+    // 3. Кнопки действий (Купить и поставить / Переставить / Улучшить / Убрать)
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'slot-actions-row';
+
+    if (!isBought) {
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'btn-buy slot-action-btn';
+      buyBtn.textContent = `Купить и поставить на место #${slotIdx + 1} (${cost.toLocaleString('ru-RU')} 🪙)`;
+      buyBtn.disabled = state.coins < cost;
+      buyBtn.addEventListener('click', () => buyOrUpgradeHero(def.id, slotIdx));
+      actionsRow.appendChild(buyBtn);
+    } else {
+      if (!isHere) {
+        const placeBtn = document.createElement('button');
+        placeBtn.type = 'button';
+        placeBtn.className = 'btn-buy slot-action-btn';
+        placeBtn.textContent = `Поставить сюда (место #${slotIdx + 1})`;
+        placeBtn.addEventListener('click', () => {
+          assignHeroToSlot(def.id, slotIdx);
+          renderSlotModal(false);
+        });
+        actionsRow.appendChild(placeBtn);
+      }
+
+      const upgBtn = document.createElement('button');
+      upgBtn.type = 'button';
+      upgBtn.className = 'btn-buy slot-action-btn' + (isMax ? ' maxed' : '');
+      if (isMax) {
+        upgBtn.textContent = 'МАКС. УРОВЕНЬ';
+        upgBtn.disabled = true;
+      } else {
+        upgBtn.textContent = `Улучшить до ур. ${lvl + 1} (${cost.toLocaleString('ru-RU')} 🪙)`;
+        upgBtn.disabled = state.coins < cost;
+        upgBtn.addEventListener('click', () => buyOrUpgradeHero(def.id, isHere ? slotIdx : null));
+      }
+      actionsRow.appendChild(upgBtn);
+
+      if (isHere) {
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn-remove-slot';
+        rmBtn.textContent = 'Убрать';
+        rmBtn.addEventListener('click', () => removeHeroFromSlot(slotIdx));
+        actionsRow.appendChild(rmBtn);
+      }
+    }
+
+    slotModalBody.appendChild(actionsRow);
+
+    if (autoPlayDialogue) {
+      playHeroDialogue(def);
+    } else {
+      // Подсветить все реплики без повторного запуска звука
+      showcase.querySelectorAll('.dialogue-line').forEach((el) => el.classList.add('spoken'));
+    }
   }
 
   function hasAffordableUpgrade() {
@@ -547,9 +913,9 @@
         return true;
       }
     }
-    for (const def of ALLY_DEFS) {
-      const lvl = getAllyLevel(def.id);
-      if (lvl < def.maxLevel && state.coins >= getAllyCost(def, lvl)) {
+    for (const def of HERO_DEFS) {
+      const lvl = getHeroLevel(def.id);
+      if (lvl < def.maxLevel && state.coins >= getHeroCost(def, lvl)) {
         return true;
       }
     }
@@ -604,12 +970,14 @@
     shopItemsList.innerHTML = '';
 
     if (shopActiveTab === 'allies') {
-      for (const def of ALLY_DEFS) {
-        const lvl = getAllyLevel(def.id);
-        const isMax = lvl >= def.maxLevel;
-        const cost = getAllyCost(def, lvl);
-        const dmg = getAllyDamage(def, Math.max(1, lvl));
-        const rate = getAllyRate(def, Math.max(1, lvl));
+      for (const def of HERO_DEFS) {
+        const lvl = getHeroLevel(def.id);
+        const placedIdx = findSlotOfHero(def.id);
+        const cost = getHeroCost(def, lvl);
+        const extraDesc =
+          def.kind === 'buffer'
+            ? `Ускоряет КД команды на +${getTatyanaStats(Math.max(1, lvl)).speedBonusPct}%`
+            : `${getHeroDamage(def, Math.max(1, lvl))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
 
         const row = document.createElement('div');
         row.className = 'shop-item';
@@ -617,23 +985,21 @@
           <div class="shop-item-info">
             <div class="shop-item-head">
               <span class="shop-item-title">${def.icon} ${def.name}</span>
-              <span class="shop-item-lvl">${lvl === 0 ? `Слот #${def.slotNum}` : `Ур. ${lvl}/${def.maxLevel}`}</span>
+              <span class="shop-item-lvl">${placedIdx !== -1 ? `Место #${placedIdx + 1} • Ур.${lvl}` : lvl > 0 ? `Ур. ${lvl}` : `${cost} 🪙`}</span>
             </div>
-            <div class="shop-item-desc">${def.desc} (${dmg} ур., ${rate.toFixed(1)}/с)</div>
+            <div class="shop-item-desc">${def.desc} (${extraDesc})</div>
           </div>
         `;
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'btn-buy' + (isMax ? ' maxed' : '');
-        if (isMax) {
-          btn.textContent = 'МАКС.';
-          btn.disabled = true;
-        } else {
-          btn.textContent = lvl === 0 ? `Нанять ${cost.toLocaleString('ru-RU')} 🪙` : `${cost.toLocaleString('ru-RU')} 🪙`;
-          btn.disabled = state.coins < cost;
-          btn.addEventListener('click', () => buyOrUpgradeAlly(def.id));
-        }
+        btn.className = 'btn-buy';
+        btn.textContent = lvl === 0 ? 'Осмотреть' : 'Настроить';
+        btn.addEventListener('click', () => {
+          closeShop();
+          const targetSlot = placedIdx !== -1 ? placedIdx : Math.max(0, findFirstFreeSlot());
+          openSlotModal(targetSlot, def.id);
+        });
 
         row.appendChild(btn);
         shopItemsList.appendChild(row);
@@ -801,7 +1167,7 @@
       { x: frontLowerX, feetY: pathBounds.topY + pathH * 1.02 }, // Слот 4: снизу-справа у одуванчиков
     ];
 
-    allyRuntime.forEach((rt, idx) => {
+    slotRuntime.forEach((rt, idx) => {
       const sc = slotCoords[idx];
       rt.x = sc.x;
       rt.feetY = Math.min(viewH - 18, Math.max(pathBounds.topY - 8, sc.feetY));
@@ -1248,7 +1614,8 @@
     clickTimestamps = clickTimestamps.filter((t) => now - t <= 2000);
 
     const teaLvl = getUpgradeLevel('hot_tea');
-    const comboGain = 11 * (1 + teaLvl * 0.16);
+    const coffeeComboBoost = coffeeBuffTimer > 0 ? 1.25 : 1.0;
+    const comboGain = 11 * (1 + teaLvl * 0.16) * coffeeComboBoost;
     comboEnergy = Math.min(100, comboEnergy + comboGain);
     state.totalClicks += 1;
 
@@ -1386,7 +1753,7 @@
       angle: Math.atan2(dy, dx),
       spin: 0,
       targetId: target.id,
-      damage: getAllyDamage(def, lvl),
+      damage: getHeroDamage(def, lvl),
       tipColor: def.color,
       crit: def.projectile === 'slipper',
       isAuto: true,
@@ -1556,6 +1923,63 @@
     markDirty(false);
   }
 
+  function triggerTatyanaCoffeeBuff(rt, lvl) {
+    const st = getTatyanaStats(lvl);
+    coffeeBuffTimer = Math.max(coffeeBuffTimer, st.duration);
+    coffeeBuffSpeedMult = Math.max(coffeeBuffSpeedMult, st.speedMult);
+    rt.buffAnimTimer = 1.45;
+
+    // Расходящаяся волна бодрящего аромата кофе по всему двору!
+    coffeeWaves.push({
+      x: rt.x + rt.width * 0.25,
+      y: rt.y - rt.height * 0.18,
+      radius: 16,
+      maxRadius: Math.max(240, granny.width * 2.2),
+      life: 0.75,
+      maxLife: 0.75,
+    });
+
+    floatingTexts.push({
+      x: rt.x,
+      y: rt.y - rt.height * 0.56,
+      text: `☕ БОДРОСТЬ! КД +${st.speedBonusPct}%`,
+      color: '#fde047',
+      size: 18,
+      vy: -52,
+      life: 1.3,
+      maxLife: 1.3,
+    });
+
+    // Золотые искорки кофе вокруг Татьяны
+    for (let k = 0; k < 10; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 90;
+      particles.push({
+        x: rt.x + rt.width * 0.2,
+        y: rt.y - rt.height * 0.18,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        size: 4 + Math.random() * 3,
+        color: k % 2 === 0 ? '#fde047' : '#d97706',
+        life: 0.65,
+        maxLife: 0.65,
+      });
+    }
+
+    // Приятный звук + иногда коронная фраза «Из кофе!»
+    playTone(520, 880, 0.14, 'triangle', 0.055);
+    const now = performance.now();
+    if (soundEnabled && now - lastTatyanaBuffVoice > 16000) {
+      lastTatyanaBuffVoice = now;
+      try {
+        tatyanaBuffAudio.currentTime = 0;
+        tatyanaBuffAudio.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   // ===== Игровой цикл (Update & Render) =====
   function update(dt) {
     const isModalOpen =
@@ -1563,16 +1987,38 @@
       (slotModal && !slotModal.classList.contains('hidden'));
     if (isGameOver || isModalOpen) return;
 
+    // Таймер бодрящего кофейного баффа от Татьяны
+    if (coffeeBuffTimer > 0) {
+      coffeeBuffTimer = Math.max(0, coffeeBuffTimer - dt);
+      if (coffeeBuffTimer <= 0) {
+        coffeeBuffSpeedMult = 1.0;
+      }
+    }
+    const teamCdMult = coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1.0;
+
+    // Волны аромата кофе
+    for (let i = coffeeWaves.length - 1; i >= 0; i--) {
+      const w = coffeeWaves[i];
+      w.life -= dt;
+      if (w.life <= 0) {
+        coffeeWaves.splice(i, 1);
+        continue;
+      }
+      const p = 1 - w.life / w.maxLife;
+      w.radius = 16 + (w.maxRadius - 16) * p;
+    }
+
     if (comboEnergy > 0) {
       const teaLvl = getUpgradeLevel('hot_tea');
-      const decayMult = Math.max(0.42, 1 - teaLvl * 0.08);
+      const coffeeDecayShield = coffeeBuffTimer > 0 ? 0.55 : 1.0;
+      const decayMult = Math.max(0.42, 1 - teaLvl * 0.08) * coffeeDecayShield;
       const decayRate = (24 + comboEnergy * 0.22) * decayMult;
       comboEnergy = Math.max(0, comboEnergy - decayRate * dt);
       updateHUD();
     }
 
-    // Авто-стрельба главной бабки (улучшение «Клубок авто-стрельбы»)
-    const autoRate = getAutoFireRate();
+    // Авто-стрельба главной бабки (ускоряется кофейным баффом Татьяны!)
+    const autoRate = getAutoFireRate() * teamCdMult;
     if (autoRate > 0 && zombies.length > 0) {
       autoShootTimer += dt;
       const interval = 1 / autoRate;
@@ -1582,17 +2028,30 @@
       }
     }
 
-    // Пассивные атаки бабок-помощниц на слотах Grow Castle!
-    for (let i = 0; i < ALLY_DEFS.length; i++) {
-      const def = ALLY_DEFS[i];
-      const rt = allyRuntime[i];
+    // Пассивные атаки и баффы бабок-помощниц на 4 слотах Grow Castle!
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const rt = slotRuntime[i];
       if (rt.recoil > 0) rt.recoil = Math.max(0, rt.recoil - 55 * dt);
+      if (rt.buffAnimTimer > 0) rt.buffAnimTimer = Math.max(0, rt.buffAnimTimer - dt);
 
-      const lvl = getAllyLevel(def.id);
-      if (lvl > 0 && zombies.length > 0) {
+      const def = getSlotHero(i);
+      if (!def) continue;
+      const lvl = getHeroLevel(def.id);
+
+      if (def.kind === 'buffer') {
+        const st = getTatyanaStats(lvl);
+        rt.maxCooldown = st.cd;
         rt.cooldown -= dt;
+        if (rt.cooldown <= 0 && zombies.length > 0) {
+          rt.cooldown = st.cd;
+          triggerTatyanaCoffeeBuff(rt, lvl);
+        }
+      } else if (zombies.length > 0) {
+        const rate = getHeroRate(def, lvl) * teamCdMult;
+        rt.maxCooldown = 1 / Math.max(0.1, rate);
+        rt.cooldown -= dt * teamCdMult;
         if (rt.cooldown <= 0) {
-          rt.cooldown = 1 / getAllyRate(def, lvl);
+          rt.cooldown = 1 / Math.max(0.1, getHeroRate(def, lvl));
           fireAllyProjectile(def, rt, lvl);
         }
       }
@@ -1829,33 +2288,35 @@
   }
 
   function drawSingleAllySlot(i) {
-      const def = ALLY_DEFS[i];
-      const rt = allyRuntime[i];
-      const lvl = getAllyLevel(def.id);
-      const cost = getAllyCost(def, lvl);
-      const canAfford = lvl < def.maxLevel && state.coins >= cost;
+      const rt = slotRuntime[i];
+      const def = getSlotHero(i);
+      const lvl = def ? getHeroLevel(def.id) : 0;
+      const canUpgrade = def && lvl < def.maxLevel && state.coins >= getHeroCost(def, lvl);
+      const canBuyAny = !def && HERO_DEFS.some((h) => getHeroLevel(h.id) > 0 || state.coins >= getHeroCost(h, 0));
 
       // 1. Деревянная/золотая площадка-слот на земле
       ctx.save();
-      ctx.fillStyle = lvl > 0 ? 'rgba(62, 34, 14, 0.55)' : 'rgba(42, 22, 9, 0.58)';
+      ctx.fillStyle = def ? 'rgba(62, 34, 14, 0.55)' : 'rgba(42, 22, 9, 0.58)';
       ctx.strokeStyle = rt.hovered
         ? '#fde047'
-        : canAfford
-          ? '#86efac'
-          : 'rgba(255, 226, 155, 0.65)';
-      ctx.lineWidth = rt.hovered ? 3 : 2;
-      if (lvl === 0) ctx.setLineDash([6, 4]);
+        : coffeeBuffTimer > 0 && def
+          ? '#fbbf24'
+          : canUpgrade || canBuyAny
+            ? '#86efac'
+            : 'rgba(255, 226, 155, 0.65)';
+      ctx.lineWidth = rt.hovered ? 3.2 : coffeeBuffTimer > 0 && def ? 3 : 2;
+      if (!def) ctx.setLineDash([6, 4]);
       ctx.beginPath();
       ctx.ellipse(rt.x, rt.feetY, rt.padW * 0.54, rt.padH * 0.54, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
 
-      if (lvl === 0) {
+      if (!def) {
         const cx = rt.x;
         const cy = rt.feetY - 18;
         ctx.save();
-        ctx.fillStyle = canAfford ? '#4d9e1a' : '#6c431f';
+        ctx.fillStyle = canBuyAny ? '#4d9e1a' : '#6c431f';
         ctx.strokeStyle = '#241206';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -1869,26 +2330,45 @@
         ctx.textBaseline = 'middle';
         ctx.fillText('+', cx, cy + 1);
 
-        const tag = `${def.icon} ${cost}🪙`;
+        const tag = `Место #${i + 1}`;
         ctx.font = '800 11px "Segoe UI", sans-serif';
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(20, 10, 4, 0.85)';
-        ctx.strokeText(tag, cx, rt.feetY + 4);
-        ctx.fillStyle = canAfford ? '#fde047' : '#e8d4b4';
-        ctx.fillText(tag, cx, rt.feetY + 4);
+        ctx.strokeText(tag, cx, rt.feetY + 5);
+        ctx.fillStyle = canBuyAny ? '#fde047' : '#e8d4b4';
+        ctx.fillText(tag, cx, rt.feetY + 5);
         ctx.restore();
         return;
       }
 
+      // 2. Поставленная бабка (спрайт из sprites.js ИЛИ аккуратная заглушка)
+      const waveBob = rt.buffAnimTimer > 0 ? Math.sin(rt.buffAnimTimer * 18) * 5 : 0;
       const ax = rt.x - rt.recoil;
-      const ay = rt.y;
-      const sprite = window.SPRITES.allies && window.SPRITES.allies[def.id];
+      const ay = rt.y + waveBob;
+
+      let sprite = null;
+      if (def.id === 'hero_tatyana' && rt.buffAnimTimer > 0 && window.SPRITES.heroes.hero_tatyana_buff) {
+        sprite = window.SPRITES.heroes.hero_tatyana_buff;
+      } else if (window.SPRITES.heroes && window.SPRITES.heroes[def.id]) {
+        sprite = window.SPRITES.heroes[def.id];
+      }
+
+      // Золотая аура бодрости, когда действует кофе от Татьяны
+      if (coffeeBuffTimer > 0) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+        ctx.beginPath();
+        ctx.arc(ax, ay, rt.width * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       if (sprite) {
         const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
-        const drawH = rt.height;
+        // Татьяна с кружкой чуть крупнее для отличной читаемости мини-Татьяны в кружке!
+        const drawH = def.id === 'hero_tatyana' ? rt.height * 1.12 : rt.height;
         const drawW = drawH * aspect;
-        ctx.drawImage(sprite, ax - drawW / 2, ay - drawH / 2, drawW, drawH);
+        ctx.drawImage(sprite, ax - drawW / 2, rt.feetY - drawH + 8 + waveBob, drawW, drawH);
       } else {
         const bw = rt.width * 0.72;
         const bh = rt.height * 0.72;
@@ -1911,27 +2391,60 @@
 
         ctx.fillStyle = '#3b2008';
         ctx.font = '800 10px "Segoe UI", sans-serif';
-        ctx.fillText(`БАБКА #${def.slotNum}`, ax, ay + bh * 0.28);
+        ctx.fillText(def.name.split(' ')[0], ax, ay + bh * 0.28);
         ctx.restore();
       }
 
+      // Полоска зарядки кофейного баффа под Татьяной
+      if (def.kind === 'buffer' && rt.maxCooldown > 0) {
+        const charge = Math.max(0, Math.min(1, 1 - rt.cooldown / rt.maxCooldown));
+        const bw = 54;
+        const bh = 6;
+        const bx = ax - bw / 2;
+        const by = rt.feetY + 11;
+        ctx.fillStyle = 'rgba(20, 10, 4, 0.78)';
+        roundRect(ctx, bx, by, bw, bh, 3);
+        ctx.fill();
+        ctx.fillStyle = rt.buffAnimTimer > 0 ? '#fde047' : '#f59e0b';
+        roundRect(ctx, bx + 1, by + 1, (bw - 2) * charge, bh - 2, 2);
+        ctx.fill();
+      }
+
+      // Значок уровня и иконка кофейного баффа
       ctx.save();
-      const lvlTag = `Ур.${lvl}` + (canAfford ? ' ▲' : '');
+      const buffMark = coffeeBuffTimer > 0 && def.kind === 'attacker' ? ' ☕' : '';
+      const lvlTag = `${def.icon} Ур.${lvl}${buffMark}` + (canUpgrade ? ' ▲' : '');
       ctx.font = '800 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(20, 10, 4, 0.9)';
-      ctx.strokeText(lvlTag, ax, rt.feetY + 4);
-      ctx.fillStyle = canAfford ? '#86efac' : '#ffe89e';
-      ctx.fillText(lvlTag, ax, rt.feetY + 4);
+      ctx.strokeText(lvlTag, ax, rt.feetY + 5);
+      ctx.fillStyle = canUpgrade ? '#86efac' : '#ffe89e';
+      ctx.fillText(lvlTag, ax, rt.feetY + 5);
       ctx.restore();
   }
 
   function drawDefenseSquad() {
-    // Рисуем главную бабку и 4 слота помощниц в правильном порядке глубины (по feetY)
+    // Расходящиеся кофейные волны бодрости от Татьяны
+    for (const w of coffeeWaves) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (w.life / w.maxLife) * 0.75);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, Math.max(2, w.radius - 7), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const grannyFeetY = granny.y + granny.height * 0.45;
     const drawList = [{ kind: 'granny', feetY: grannyFeetY }];
-    allyRuntime.forEach((rt, i) => {
+    slotRuntime.forEach((rt, i) => {
       drawList.push({ kind: 'ally', idx: i, feetY: rt.feetY });
     });
     drawList.sort((a, b) => a.feetY - b.feetY);
@@ -2351,20 +2864,18 @@
 
   // ===== Проверка клика/наведения на слоты помощниц (Grow Castle) =====
   function findClickedAllySlot(x, y) {
-    for (let i = allyRuntime.length - 1; i >= 0; i--) {
-      const rt = allyRuntime[i];
-      const lvl = getAllyLevel(rt.id);
-      if (lvl === 0) {
-        // Хитбокс пустого слота (овал площадки + кнопка «+»)
+    for (let i = slotRuntime.length - 1; i >= 0; i--) {
+      const rt = slotRuntime[i];
+      const def = getSlotHero(i);
+      if (!def) {
         if (Math.abs(x - rt.x) <= rt.padW * 0.6 && y >= rt.feetY - 40 && y <= rt.feetY + 18) {
           return rt;
         }
       } else {
-        // Хитбокс нанятой бабки-помощницы
         if (
-          Math.abs(x - rt.x) <= rt.width * 0.45 &&
-          y >= rt.y - rt.height * 0.48 &&
-          y <= rt.feetY + 14
+          Math.abs(x - rt.x) <= rt.width * 0.48 &&
+          y >= rt.y - rt.height * 0.55 &&
+          y <= rt.feetY + 16
         ) {
           return rt;
         }
@@ -2379,8 +2890,8 @@
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     const hitSlot = findClickedAllySlot(x, y);
-    allyRuntime.forEach((rt) => {
-      rt.hovered = hitSlot && rt.id === hitSlot.id;
+    slotRuntime.forEach((rt) => {
+      rt.hovered = hitSlot && rt.slotIndex === hitSlot.slotIndex;
     });
     canvas.style.cursor = hitSlot ? 'pointer' : 'crosshair';
   });
@@ -2391,10 +2902,9 @@
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    // Если кликнули по слоту бабки-помощницы — открываем найм/прокачку слота!
     const clickedSlot = findClickedAllySlot(x, y);
     if (clickedSlot) {
-      openSlotModal(clickedSlot.id);
+      openSlotModal(clickedSlot.slotIndex);
       return;
     }
 
@@ -2466,9 +2976,13 @@
     state.autoDamage = Number(p.autoDamage) || 0;
     state.upgrades = p.upgrades && typeof p.upgrades === 'object' ? { ...p.upgrades } : {};
 
+    migrateLegacyAllies();
     applyUpgradeStats(false);
     granny.hp = granny.maxHp;
     autoShootTimer = 0;
+    coffeeBuffTimer = 0;
+    coffeeBuffSpeedMult = 1.0;
+    coffeeWaves = [];
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;
