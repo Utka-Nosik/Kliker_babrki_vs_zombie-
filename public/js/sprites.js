@@ -11,9 +11,6 @@ window.SPRITE_PATHS = {
   granny: '/assets/granny-idle.png',
   grannyAttack: [
     '/assets/granny-attack-1.png',
-    '/assets/granny-attack-2.png',
-    '/assets/granny-attack-3.png',
-    '/assets/granny-attack-4.png',
   ],
   heroes: {
     hero_tatyana: '/assets/tatyana-idle.png',

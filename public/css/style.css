@@ -119,9 +119,10 @@ html, body {
 }
 
 .auth-granny-badge img {
-  width: 118%;
+  width: 138%;
   height: auto;
   margin-top: 2px;
+  transform: translateX(8%);
   pointer-events: none;
 }
 
@@ -347,9 +348,10 @@ html, body {
 }
 
 .hud-avatar-ring img {
-  width: 125%;
+  width: 145%;
   height: auto;
   margin-top: 1px;
+  transform: translateX(8%);
   pointer-events: none;
 }
 

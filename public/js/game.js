@@ -54,12 +54,14 @@
   let soundEnabled = true;
   let audioCtx = null;
 
+  // Разные боевые озвучки главной бабки во время атаки!
   const voiceClips = [
-    new Audio('/assets/voice-poluchi.mp3'),
-    new Audio('/assets/voice-natebe.mp3'),
+    new Audio('/assets/granny-line-1.mp3'),
+    new Audio('/assets/granny-line-2.mp3'),
+    new Audio('/assets/granny-line-3.mp3'),
   ];
   voiceClips.forEach((a) => {
-    a.volume = 0.55;
+    a.volume = 0.72;
     a.preload = 'auto';
   });
 
@@ -89,11 +91,18 @@
   function maybePlayGrannyVoice(force = false) {
     if (!soundEnabled) return;
     const now = performance.now();
-    if (!force && now - lastVoiceTime < 4500) return;
+    // Не накладываем реплики друг на друга (длительность каждой ~3с)
+    if (!force && now - lastVoiceTime < 5200) return;
+    if (voiceClips.some((c) => !c.paused && !c.ended)) return;
     lastVoiceTime = now;
 
-    const clip = voiceClips[nextVoiceIdx % voiceClips.length];
-    nextVoiceIdx += 1;
+    // Выбираем случайную реплику, отличную от предыдущей, чтобы фразы разнообразно чередовались!
+    let pickIdx = Math.floor(Math.random() * voiceClips.length);
+    if (voiceClips.length > 1 && pickIdx === nextVoiceIdx) {
+      pickIdx = (pickIdx + 1) % voiceClips.length;
+    }
+    nextVoiceIdx = pickIdx;
+    const clip = voiceClips[pickIdx];
     try {
       clip.currentTime = 0;
       clip.play().catch(() => {});
@@ -1776,8 +1785,8 @@
     granny.attackTilt = 0.06;
     granny.shootFlash = 0.09;
 
-    // Иногда кричит голосом из видео ("Получи!" / "На тебе ещё!")
-    if (state.totalClicks === 1 || comboEnergy >= 45) {
+    // Во время атак бабка периодически выдаёт свои разные боевые реплики!
+    if (state.totalClicks === 1 || comboEnergy >= 25) {
       maybePlayGrannyVoice(state.totalClicks === 1);
     }
 
