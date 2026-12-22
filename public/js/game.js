@@ -162,9 +162,95 @@
     playTone(520, 210, 0.14, 'sawtooth', 0.065);
     setTimeout(() => playTone(360, 150, 0.12, 'square', 0.05), 80);
   }
+  let noiseBuffer = null;
+  function getNoiseBuffer(ac) {
+    if (noiseBuffer) return noiseBuffer;
+    const len = ac.sampleRate * 0.6;
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    noiseBuffer = buf;
+    return buf;
+  }
+
+  function sfxRocketFall() {
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      // Свист падающей с неба ракеты (с высокого вниз!)
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1050, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.58);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.085, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.015, now + 0.58);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.6);
+
+      // Свист ветра
+      const src = ac.createBufferSource();
+      src.buffer = getNoiseBuffer(ac);
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1400, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.55);
+      bp.Q.value = 3;
+      const ng = ac.createGain();
+      ng.gain.setValueAtTime(0.04, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(ac.destination);
+      src.start(now);
+      src.stop(now + 0.56);
+    } catch {
+      // ignore
+    }
+  }
+
   function sfxExplosion() {
-    playTone(135, 38, 0.32, 'sawtooth', 0.09);
-    playTone(90, 32, 0.36, 'triangle', 0.08);
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      // Мощный басовый удар взрыва
+      const sub = ac.createOscillator();
+      const subGain = ac.createGain();
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime(140, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + 0.42);
+      subGain.gain.setValueAtTime(0.24, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      sub.connect(subGain);
+      subGain.connect(ac.destination);
+      sub.start(now);
+      sub.stop(now + 0.46);
+
+      // Грохот взрывной волны (фильтрованный шум)
+      const noise = ac.createBufferSource();
+      noise.buffer = getNoiseBuffer(ac);
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1100, now);
+      lp.frequency.exponentialRampToValueAtTime(95, now + 0.52);
+      const nGain = ac.createGain();
+      nGain.gain.setValueAtTime(0.22, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.54);
+      noise.connect(lp);
+      lp.connect(nGain);
+      nGain.connect(ac.destination);
+      noise.start(now);
+      noise.stop(now + 0.56);
+    } catch {
+      // ignore
+    }
   }
 
   // ===== Состояние авторизации =====
@@ -606,13 +692,13 @@
     return { cd, duration, speedBonusPct, speedMult: 1 + speedBonusPct / 100 };
   }
 
-  // Балансные параметры ракетного удара Патриотки (AOE)
+  // Балансные параметры ракетного удара Патриотки (крупные AOE-ракеты с длинным КД, чтобы озвучка всегда успевала!)
   function getPatriotkaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(5.2, 8.5 - (safeLvl - 1) * 0.24);           // 8.5с → 5.2с
-    const count = Math.min(5, 2 + Math.floor((safeLvl - 1) / 4));   // 2 → 5 ракет
-    const dmg = Math.round(14 + (safeLvl - 1) * 8 + state.clickDamage * 0.85);
-    const radius = Math.min(170, 125 + (safeLvl - 1) * 3);
+    const cd = Math.max(9.0, 13.5 - (safeLvl - 1) * 0.32);          // 13.5с → 9.0с
+    const count = Math.min(5, 2 + Math.floor((safeLvl - 1) / 4));   // 2 → 5 крупных ракет
+    const dmg = Math.round(24 + (safeLvl - 1) * 13 + state.clickDamage * 1.25);
+    const radius = Math.min(195, 145 + (safeLvl - 1) * 4);
     return { cd, count, dmg, radius };
   }
 
@@ -1133,6 +1219,7 @@
   let particles = [];
   let nextZombieId = 1;
   let screenDamageFlash = 0;
+  let screenShake = 0;
 
   // Бабка (слева) с HP и анимацией злой атаки
   const granny = {
@@ -2047,35 +2134,38 @@
   function triggerPatriotkaBarrage(rt, lvl) {
     if (zombies.length === 0) return;
     const ps = getPatriotkaStats(lvl);
-    rt.buffAnimTimer = 1.65;
+    rt.buffAnimTimer = 2.6;
     const barrageId = nextBarrageId++;
 
-    // Выбираем цели среди зомби на дорожке (чтобы ракеты падали точно в толпу!)
+    // Выбираем цели среди зомби на дорожке (большие ракеты падают с неба прямо в толпу!)
     const sortedZombies = [...zombies].sort((a, b) => a.x - b.x);
     for (let k = 0; k < ps.count; k++) {
       const z = sortedZombies[k % sortedZombies.length];
-      const jitterX = k >= sortedZombies.length ? (Math.random() - 0.5) * 70 : (Math.random() - 0.5) * 24;
-      const targetX = Math.max(granny.x + 120, Math.min(viewW - 40, z.x + jitterX));
+      const jitterX = k >= sortedZombies.length ? (Math.random() - 0.5) * 80 : (Math.random() - 0.5) * 26;
+      const targetX = Math.max(granny.x + 130, Math.min(viewW - 45, z.x + jitterX));
       const targetY = Math.max(pathBounds.topY - 10, Math.min(pathBounds.bottomY, z.y + (z.height || 80) * 0.2));
 
       rockets.push({
         barrageId,
-        x: targetX - 95 - Math.random() * 45,
-        y: -70 - k * 90,
+        startX: targetX - 135 - Math.random() * 50,
+        startY: -110,
+        x: targetX - 135 - Math.random() * 50,
+        y: -110,
         targetX,
         targetY,
-        speed: 780 + Math.random() * 90,
+        speed: 740 + Math.random() * 80,
         damage: ps.dmg,
         radius: ps.radius,
-        delay: k * 0.16,
+        delay: k * 0.26,
+        whistlePlayed: false,
       });
     }
 
-    // Коронный крик Патриотки при залпе
-    const now = performance.now();
-    if (soundEnabled && now - lastPatriotkaUltVoice > 11000) {
-      lastPatriotkaUltVoice = now;
+    // Всегда проигрываем голос Патриотки с начала (КД 9..13.5с, она всегда успевает договорить!)
+    if (soundEnabled) {
+      lastPatriotkaUltVoice = performance.now();
       try {
+        patriotkaUltAudio.pause();
         patriotkaUltAudio.currentTime = 0;
         patriotkaUltAudio.play().catch(() => {});
       } catch {
@@ -2086,28 +2176,29 @@
 
   function detonateRocket(r) {
     sfxExplosion();
+    screenShake = Math.min(14, screenShake + 8);
     explosions.push({
       x: r.targetX,
       y: r.targetY,
-      radius: 16,
+      radius: 22,
       maxRadius: r.radius,
-      life: 0.45,
-      maxLife: 0.45,
+      life: 0.55,
+      maxLife: 0.55,
     });
 
-    // Огненные осколки взрыва
-    for (let i = 0; i < 16; i++) {
+    // Плотный огненный взрыв и клубы дыма
+    for (let i = 0; i < 24; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 90 + Math.random() * 230;
+      const spd = 95 + Math.random() * 260;
       particles.push({
         x: r.targetX,
         y: r.targetY,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 65,
-        size: 5 + Math.random() * 6,
-        color: i % 3 === 0 ? '#fef08a' : i % 3 === 1 ? '#f97316' : '#dc2626',
-        life: 0.5,
-        maxLife: 0.5,
+        vy: Math.sin(ang) * spd - 85,
+        size: 7 + Math.random() * 8,
+        color: i % 4 === 0 ? '#fef08a' : i % 4 === 1 ? '#f97316' : i % 4 === 2 ? '#dc2626' : '#374151',
+        life: 0.62,
+        maxLife: 0.62,
       });
     }
 
@@ -2235,6 +2326,7 @@
     if (granny.hurtShake > 0) granny.hurtShake = Math.max(0, granny.hurtShake - 55 * dt);
     if (granny.attackTilt > 0) granny.attackTilt = Math.max(0, granny.attackTilt - 0.35 * dt);
     if (screenDamageFlash > 0) screenDamageFlash = Math.max(0, screenDamageFlash - dt * 1.4);
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 32);
 
     if (granny.attackTimer > 0) {
       granny.attackTimer = Math.max(0, granny.attackTimer - dt);
@@ -2324,18 +2416,22 @@
       }
     }
 
-    // Полёт падающих с неба ракет Патриотки и взрывы
+    // Полёт больших падающих с неба ракет Патриотки (со звуком свиста!) и взрывы
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i];
       if (r.delay > 0) {
         r.delay -= dt;
         continue;
       }
+      if (!r.whistlePlayed) {
+        r.whistlePlayed = true;
+        sfxRocketFall();
+      }
       const dx = r.targetX - r.x;
       const dy = r.targetY - r.y;
       const dist = Math.hypot(dx, dy);
       const step = r.speed * dt;
-      if (dist <= step + 8) {
+      if (dist <= step + 10) {
         rockets.splice(i, 1);
         detonateRocket(r);
         continue;
@@ -2343,17 +2439,17 @@
       r.x += (dx / dist) * step;
       r.y += (dy / dist) * step;
 
-      // Дымовой/огненный шлейф ракеты
-      if (Math.random() < 0.7) {
+      // Густой огненно-дымовой шлейф большой ракеты
+      for (let t = 0; t < 2; t++) {
         particles.push({
-          x: r.x,
-          y: r.y - 6,
-          vx: (Math.random() - 0.5) * 28,
-          vy: -30 - Math.random() * 25,
-          size: 4 + Math.random() * 4,
-          color: Math.random() < 0.5 ? '#f97316' : '#e2e8f0',
-          life: 0.28,
-          maxLife: 0.28,
+          x: r.x + (Math.random() - 0.5) * 8,
+          y: r.y - 10 + (Math.random() - 0.5) * 8,
+          vx: (Math.random() - 0.5) * 42,
+          vy: -35 - Math.random() * 35,
+          size: 7 + Math.random() * 7,
+          color: t === 0 ? '#f97316' : '#cbd5e1',
+          life: 0.36,
+          maxLife: 0.36,
         });
       }
     }
@@ -3065,88 +3161,121 @@
   }
 
   function drawRocketsAndExplosions() {
-    // Красные прицелы на земле и падающие сверху ракеты Патриотки
+    // Красные прицелы на земле и КРУПНЫЕ падающие с неба ракеты Патриотки
     for (const r of rockets) {
       if (r.delay > 0) continue;
 
-      // Прицел на дорожке в точке падения
+      const totalDist = Math.hypot(r.targetX - r.startX, r.targetY - r.startY) || 1;
+      const remDist = Math.hypot(r.targetX - r.x, r.targetY - r.y);
+      const prog = Math.max(0, Math.min(1, 1 - remDist / totalDist));
+
+      // Пульсирующий прицел и растущая тень на дорожке в точке падения
       ctx.save();
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + prog * 0.2})`;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(r.targetX, r.targetY, r.radius * 0.42, r.radius * 0.18, 0, 0, Math.PI * 2);
+      ctx.ellipse(r.targetX, r.targetY, r.radius * 0.48, r.radius * 0.21, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      // Тень падающей ракеты на земле
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.15 + prog * 0.4})`;
+      ctx.beginPath();
+      ctx.ellipse(r.targetX, r.targetY, 12 + prog * 28, 5 + prog * 11, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
 
-      // Сама ракета, летящая сверху вниз
+      // Сама БОЛЬШАЯ ракета (~2.2x крупнее), летящая сверху вниз!
       const ang = Math.atan2(r.targetY - r.y, r.targetX - r.x);
       ctx.save();
       ctx.translate(r.x, r.y);
       ctx.rotate(ang);
 
-      // Пламя двигателя сзади
-      ctx.fillStyle = '#fde047';
+      // Мощное двойное пламя двигателя сзади
+      ctx.fillStyle = '#f97316';
       ctx.beginPath();
-      ctx.moveTo(-22, 0);
-      ctx.lineTo(-38 - Math.random() * 8, -5);
-      ctx.lineTo(-38 - Math.random() * 8, 5);
+      ctx.moveTo(-40, 0);
+      ctx.lineTo(-78 - Math.random() * 18, -13);
+      ctx.lineTo(-78 - Math.random() * 18, 13);
       ctx.closePath();
       ctx.fill();
 
-      // Стабилизаторы
-      ctx.fillStyle = '#dc2626';
+      ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.moveTo(-18, -5);
-      ctx.lineTo(-24, -12);
-      ctx.lineTo(-10, -5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-18, 5);
-      ctx.lineTo(-24, 12);
-      ctx.lineTo(-10, 5);
+      ctx.moveTo(-40, 0);
+      ctx.lineTo(-62 - Math.random() * 12, -7);
+      ctx.lineTo(-62 - Math.random() * 12, 7);
       ctx.closePath();
       ctx.fill();
 
-      // Корпус ракеты
+      // Крупные красные стабилизаторы
+      ctx.fillStyle = '#b91c1c';
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-38, -11);
+      ctx.lineTo(-50, -25);
+      ctx.lineTo(-20, -11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-38, 11);
+      ctx.lineTo(-50, 25);
+      ctx.lineTo(-20, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Массивный корпус ракеты
       ctx.fillStyle = '#e5e7eb';
       ctx.strokeStyle = '#1f2937';
-      ctx.lineWidth = 2;
-      roundRect(ctx, -20, -6, 30, 12, 4);
+      ctx.lineWidth = 3;
+      roundRect(ctx, -40, -13, 56, 26, 7);
       ctx.fill();
       ctx.stroke();
 
-      // Красная боеголовка
+      // Полосы и звезда на корпусе
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(-18, -11.5, 9, 23);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-9, -11.5, 9, 23);
+
+      // Крупная красная боеголовка
       ctx.fillStyle = '#dc2626';
       ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(9, -6);
-      ctx.lineTo(9, 6);
+      ctx.moveTo(44, 0);
+      ctx.lineTo(15, -13);
+      ctx.lineTo(15, 13);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+
+      // Блик на корпусе
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.fillRect(-34, -8, 44, 4);
       ctx.restore();
     }
 
-    // Взрывные волны AOE
+    // Мощные взрывные волны AOE
     for (const ex of explosions) {
       const ratio = ex.life / ex.maxLife;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, ratio * 0.85);
+      ctx.globalAlpha = Math.max(0, ratio * 0.92);
 
-      const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.radius);
-      grad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
-      grad.addColorStop(0.45, 'rgba(249, 115, 22, 0.65)');
-      grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      const grad = ctx.createRadialGradient(ex.x, ex.y, 8, ex.x, ex.y, ex.radius);
+      grad.addColorStop(0, 'rgba(255, 252, 200, 0.98)');
+      grad.addColorStop(0.35, 'rgba(251, 146, 60, 0.8)');
+      grad.addColorStop(0.7, 'rgba(220, 38, 38, 0.42)');
+      grad.addColorStop(1, 'rgba(127, 29, 29, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(ex.x, ex.y, ex.radius, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 4 * ratio;
+      ctx.lineWidth = 6 * ratio;
       ctx.beginPath();
       ctx.arc(ex.x, ex.y, ex.radius * 0.92, 0, Math.PI * 2);
       ctx.stroke();
@@ -3155,6 +3284,10 @@
   }
 
   function render() {
+    ctx.save();
+    if (screenShake > 0) {
+      ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+    }
     drawBackground();
     drawDefenseSquad();
     drawZombies();
@@ -3163,6 +3296,7 @@
     drawRocketsAndExplosions();
     drawParticles();
     drawFloatingTexts();
+    ctx.restore();
     drawDamageVignette();
   }
 
