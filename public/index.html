@@ -196,55 +196,77 @@
     </div>
   </div>
 
-  <!-- Экран проигрыша: живая деревянная доска + фотокарточка кота -->
+  <!-- Театральный экран поражения в стиле Plants vs. Zombies (ручная комикс-графика без ИИ-кота) -->
   <div id="gameover-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop gameover-backdrop"></div>
-    <div class="modal-content gameover-card">
-      <div class="wood-rivet tl"></div>
-      <div class="wood-rivet tr"></div>
-      <div class="wood-rivet bl"></div>
-      <div class="wood-rivet br"></div>
+    <div class="modal-content gameover-splash">
+      <div class="gameover-scene-art" aria-hidden="true">
+        <svg viewBox="0 0 360 155" fill="none" class="gameover-svg">
+          <!-- Тень на земле -->
+          <ellipse cx="180" cy="134" rx="135" ry="16" fill="rgba(18, 9, 4, 0.55)"/>
+          <!-- Размотанная нитка от клубка -->
+          <path d="M52 126 C 85 110, 108 144, 145 128 C 175 116, 205 140, 245 122 C 278 108, 302 126, 322 116" stroke="#241206" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M52 126 C 85 110, 108 144, 145 128 C 175 116, 205 140, 245 122 C 278 108, 302 126, 322 116" stroke="#b55ad6" stroke-width="3" stroke-linecap="round"/>
+          <!-- Сломанная спица -->
+          <g transform="rotate(-11 95 120)">
+            <path d="M46 122 L126 112" stroke="#241206" stroke-width="7" stroke-linecap="round"/>
+            <path d="M46 122 L126 112" stroke="#d8dee6" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="44" cy="122" r="6.5" fill="#d93829" stroke="#241206" stroke-width="2.6"/>
+          </g>
+          <!-- Перевёрнутая эмалированная миска котиков -->
+          <g transform="translate(118, 72) rotate(-7)">
+            <path d="M12 46 L26 12 H102 L116 46 Z" fill="#c94a38" stroke="#241206" stroke-width="3.6" stroke-linejoin="round"/>
+            <ellipse cx="64" cy="46" rx="52" ry="12" fill="#e6d3b3" stroke="#241206" stroke-width="3.6"/>
+            <ellipse cx="64" cy="46" rx="41" ry="8" fill="#472814" stroke="#241206" stroke-width="2.4"/>
+            <path d="M36 22 H92" stroke="#f6e7c8" stroke-width="2.5" stroke-linecap="round" opacity="0.5"/>
+            <text x="64" y="34" text-anchor="middle" font-family="Russo One, sans-serif" font-size="12" fill="#fff5dc" stroke="#241206" stroke-width="2" paint-order="stroke">КОТИКИ</text>
+          </g>
+          <!-- Высыпавшийся корм / рыбка-скелетик -->
+          <g transform="translate(238, 120) rotate(8)">
+            <path d="M0 0 H28 M8 -5 L6 5 M15 -6 L13 6 M22 -4 L20 4 M28 0 L36 -6 V6 Z" stroke="#241206" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M0 0 H28 M8 -5 L6 5 M15 -6 L13 6 M22 -4 L20 4 M28 0 L36 -6 V6 Z" stroke="#f5ebd6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <!-- Забавный мультяшный силуэт улетающего котика в том же комикс-стиле с тушью -->
+          <g class="comic-cat-spirit">
+            <ellipse cx="182" cy="14" rx="18" ry="4.5" stroke="#ffe066" stroke-width="3" fill="none"/>
+            <path d="M156 54 C153 34, 159 24, 165 20 L170 30 C176 28, 188 28, 194 30 L199 20 C205 24, 211 34, 208 54 C206 68, 196 76, 186 78 C184 85, 175 88, 170 84 C174 80, 173 76, 167 73 C160 69, 157 62, 156 54 Z" fill="#f2ead9" stroke="#241206" stroke-width="3.2" stroke-linejoin="round"/>
+            <!-- Грустные мультяшные глазки крестиками/дугами и усики -->
+            <path d="M168 46 Q173 41 178 46 M186 46 Q191 41 196 46" stroke="#241206" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+            <path d="M178 55 Q182 51 186 55" stroke="#241206" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+            <circle cx="182" cy="51" r="2.2" fill="#d96b6b"/>
+            <path d="M148 51 H161 M149 56 H161 M203 51 H216 M203 56 H215" stroke="#241206" stroke-width="2" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>
 
-      <div class="gameover-layout">
-        <div class="gameover-left">
-          <div class="gameover-photo-frame">
-            <div class="photo-pin"></div>
-            <img
-              src="/assets/ghost-cat.jpg"
-              alt="Призрачный котик плачет"
-              class="gameover-cat-img"
-            />
-            <div class="photo-caption">«Мурзик и Барсик... бабка ещё отомстит!»</div>
+      <h2 class="gameover-title-big">ЗОМБИ СЪЕЛ<br/>ТВОИХ КОТОВ!</h2>
+      <p class="gameover-subtitle-big">Оборона прорвана — но твои монеты и прогресс сохранены</p>
+
+      <div class="gameover-plank">
+        <div class="wood-rivet tl"></div>
+        <div class="wood-rivet tr"></div>
+        <div class="wood-rivet bl"></div>
+        <div class="wood-rivet br"></div>
+
+        <div class="gameover-stats">
+          <div class="go-stat">
+            <span class="go-stat-lbl"><i data-ico="flag"></i> Волна</span>
+            <strong id="go-wave">1</strong>
+          </div>
+          <div class="go-stat go-stat-coins">
+            <span class="go-stat-lbl"><i data-ico="coin"></i> Монеты</span>
+            <strong id="go-coins">0</strong>
+          </div>
+          <div class="go-stat">
+            <span class="go-stat-lbl"><i data-ico="skull"></i> Зомби</span>
+            <strong id="go-kills">0</strong>
           </div>
         </div>
 
-        <div class="gameover-right">
-          <div class="gameover-stamp">ОБОРОНА ПРОРВАНА</div>
-          <h2 class="gameover-title">ЗОМБИ СЪЕЛ ТВОИХ КОТОВ!</h2>
-          <p class="gameover-subtitle">
-            Незваные гости прорвались на крыльцо — но твои монеты и прогресс надёжно сохранены.
-          </p>
-
-          <div class="gameover-stats">
-            <div class="go-stat">
-              <span class="go-stat-lbl"><i data-ico="flag"></i> Волна</span>
-              <strong id="go-wave">1</strong>
-            </div>
-            <div class="go-stat go-stat-coins">
-              <span class="go-stat-lbl"><i data-ico="coin"></i> Монеты</span>
-              <strong id="go-coins">0</strong>
-            </div>
-            <div class="go-stat">
-              <span class="go-stat-lbl"><i data-ico="skull"></i> Зомби</span>
-              <strong id="go-kills">0</strong>
-            </div>
-          </div>
-
-          <button id="btn-restart" type="button" class="btn-gameover-retry">
-            <span class="btn-ico-slot" data-ico="needles"></span>
-            <span>Схватить спицы и отомстить!</span>
-          </button>
-        </div>
+        <button id="btn-restart" type="button" class="btn-gameover-retry">
+          <span class="btn-ico-slot" data-ico="needles"></span>
+          <span>Схватить спицы и отомстить!</span>
+        </button>
       </div>
     </div>
   </div>

@@ -535,6 +535,7 @@
   let coffeeWaves = [];
   let rockets = [];
   let explosions = [];
+  let scorchMarks = [];
 
   // ===== Каталог уникальных бабок-помощниц (ставятся на любой из 4 слотов во дворе!) =====
   const HERO_DEFS = [
@@ -1506,6 +1507,7 @@
     enemyProjectiles = [];
     rockets = [];
     explosions = [];
+    scorchMarks = [];
     stolenFx = [];
     coffeeWaves = [];
     coffeeBuffTimer = 0;
@@ -1574,6 +1576,7 @@
     enemyProjectiles = [];
     rockets = [];
     explosions = [];
+    scorchMarks = [];
     stolenFx = [];
     particles = [];
     floatingTexts = [];
@@ -2305,23 +2308,37 @@
       y: r.targetY,
       radius: 32,
       maxRadius: r.radius,
-      life: 0.65,
-      maxLife: 0.65,
+      life: 0.68,
+      maxLife: 0.68,
+      seed: Math.random() * 10,
     });
+    // Оставляем подпаленный след-воронку на кирпичной дорожке, которая плавно исчезает
+    scorchMarks.push({
+      x: r.targetX,
+      y: r.targetY,
+      rx: r.radius * 0.46,
+      ry: r.radius * 0.19,
+      life: 5.5,
+      maxLife: 5.5,
+    });
+    if (scorchMarks.length > 8) scorchMarks.shift();
 
-    // Плотный огненный взрыв и клубы дыма от гигантской ракеты
-    for (let i = 0; i < 32; i++) {
+    // Рисованные клубы дыма и искры взрыва (круглые облачка с обводкой вместо квадратиков!)
+    for (let i = 0; i < 26; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 110 + Math.random() * 310;
+      const spd = 90 + Math.random() * 260;
+      const isSmoke = i % 3 === 0;
       particles.push({
-        x: r.targetX,
-        y: r.targetY,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 105,
-        size: 9 + Math.random() * 11,
-        color: i % 4 === 0 ? '#fef08a' : i % 4 === 1 ? '#f97316' : i % 4 === 2 ? '#dc2626' : '#374151',
-        life: 0.72,
-        maxLife: 0.72,
+        x: r.targetX + (Math.random() - 0.5) * 26,
+        y: r.targetY + (Math.random() - 0.5) * 14,
+        vx: Math.cos(ang) * spd * (isSmoke ? 0.55 : 1),
+        vy: Math.sin(ang) * spd * (isSmoke ? 0.45 : 1) - (isSmoke ? 90 : 120),
+        size: isSmoke ? 12 + Math.random() * 14 : 6 + Math.random() * 6,
+        color: isSmoke ? '#4a3c31' : i % 3 === 1 ? '#ffe066' : '#f76707',
+        life: isSmoke ? 0.85 : 0.52,
+        maxLife: isSmoke ? 0.85 : 0.52,
+        isPuff: true,
+        outlined: true,
       });
     }
 
@@ -2630,19 +2647,26 @@
       r.x += (dx / dist) * step;
       r.y += (dy / dist) * step;
 
-      // Густой огненно-дымовой шлейф гигантской ракеты
-      for (let t = 0; t < 3; t++) {
+      // Клубящиеся мультяшные облачка дыма и пламени за гигантской ракетой
+      for (let t = 0; t < 2; t++) {
         particles.push({
-          x: r.x + (Math.random() - 0.5) * 20,
-          y: r.y - 16 + (Math.random() - 0.5) * 20,
-          vx: (Math.random() - 0.5) * 60,
-          vy: -45 - Math.random() * 45,
-          size: 11 + Math.random() * 11,
-          color: t === 0 ? '#f97316' : t === 1 ? '#fef08a' : '#cbd5e1',
-          life: 0.45,
-          maxLife: 0.45,
+          x: r.x + (Math.random() - 0.5) * 16,
+          y: r.y - 12 + (Math.random() - 0.5) * 16,
+          vx: (Math.random() - 0.5) * 45,
+          vy: -38 - Math.random() * 35,
+          size: t === 0 ? 11 + Math.random() * 8 : 14 + Math.random() * 10,
+          color: t === 0 ? '#ff922b' : '#d6cfc2',
+          life: 0.48,
+          maxLife: 0.48,
+          isPuff: true,
+          outlined: t === 1,
         });
       }
+    }
+
+    for (let i = scorchMarks.length - 1; i >= 0; i--) {
+      scorchMarks[i].life -= dt;
+      if (scorchMarks[i].life <= 0) scorchMarks.splice(i, 1);
     }
 
     for (let i = explosions.length - 1; i >= 0; i--) {
@@ -2787,6 +2811,21 @@
         bgRect.w,
         bgRect.h
       );
+
+      // Воронки от взрывов ракет на кирпичной дорожке (плавно исчезают)
+      for (const sm of scorchMarks) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.62, (sm.life / sm.maxLife) * 0.75);
+        const sg = ctx.createRadialGradient(sm.x, sm.y, 4, sm.x, sm.y, sm.rx);
+        sg.addColorStop(0, 'rgba(22, 13, 8, 0.9)');
+        sg.addColorStop(0.55, 'rgba(42, 24, 14, 0.55)');
+        sg.addColorStop(1, 'rgba(42, 24, 14, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.ellipse(sm.x, sm.y, sm.rx, sm.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       // Мягкая красная подсветка у двора бабки, только когда зомби уже вплотную атакует
       if (zombies.some((z) => z.isAttacking)) {
@@ -3258,31 +3297,66 @@
       ctx.rotate(n.angle);
 
       if (window.SPRITES.needle) {
-        ctx.drawImage(window.SPRITES.needle, -20, -6, 40, 12);
+        ctx.drawImage(window.SPRITES.needle, -24, -7, 48, 14);
       } else {
-        ctx.strokeStyle = n.crit ? '#fde047' : '#e2e8f0';
-        ctx.lineWidth = n.crit ? 3.5 : 2.8;
+        // Рисованная вязальная спица в стиле нашей игры (тушевая обводка + стальной блеск + волнистая нитка пряжи!)
+        const wavePhase = (n.x + n.y) * 0.08;
+
+        // Волнистый хвостик шерстяной нити, тянущийся за спицей
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 4.6;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(-22, 0);
-        ctx.lineTo(18, 0);
+        ctx.moveTo(-24, 0);
+        ctx.quadraticCurveTo(-36, Math.sin(wavePhase) * 7, -48, Math.cos(wavePhase) * 5);
         ctx.stroke();
 
-        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = n.crit ? '#ffd43b' : (n.tipColor || '#b55ad6');
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(24, 0);
-        ctx.lineTo(14, -3.5);
-        ctx.lineTo(14, 3.5);
+        ctx.moveTo(-24, 0);
+        ctx.quadraticCurveTo(-36, Math.sin(wavePhase) * 7, -48, Math.cos(wavePhase) * 5);
+        ctx.stroke();
+
+        // Тёмная комикс-обводка металлической спицы
+        ctx.fillStyle = '#241206';
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(15, -4.6);
+        ctx.lineTo(-23, -3.6);
+        ctx.lineTo(-23, 3.6);
+        ctx.lineTo(15, 4.6);
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = n.tipColor;
+        // Металлический градиент стержня спицы (сверху светлая сталь, снизу тень)
+        const steelGrad = ctx.createLinearGradient(0, -3, 0, 3);
+        steelGrad.addColorStop(0, n.crit ? '#fff3bf' : '#f1f5f9');
+        steelGrad.addColorStop(0.55, n.crit ? '#ffd43b' : '#cbd5e1');
+        steelGrad.addColorStop(1, n.crit ? '#d97706' : '#64748b');
+        ctx.fillStyle = steelGrad;
         ctx.beginPath();
-        ctx.arc(-22, 0, 5, 0, Math.PI * 2);
+        ctx.moveTo(24.5, 0);
+        ctx.lineTo(14.5, -2.5);
+        ctx.lineTo(-21, -1.8);
+        ctx.lineTo(-21, 1.8);
+        ctx.lineTo(14.5, 2.5);
+        ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-        ctx.lineWidth = 1;
+
+        // Костяной / деревянный шарик-ограничитель с бликом и обводкой
+        ctx.fillStyle = n.crit ? '#f59f00' : (n.tipColor || '#d93829');
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(-23, 0, 5.6, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.beginPath();
+        ctx.arc(-24.5, -1.8, 1.7, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -3295,22 +3369,45 @@
         continue;
       }
 
+      // 3D-вращающаяся рисованная золотая монета с тушевой обводкой (вместо плоского кружка с $)
+      const spinScale = Math.max(0.28, Math.abs(Math.cos(c.age * 7.5)));
       ctx.save();
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.translate(c.x, c.y);
 
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.radius - 3, 0, Math.PI * 2);
-      ctx.fill();
+      // Тень под монетой на дорожке
+      if (!c.magnet) {
+        ctx.fillStyle = 'rgba(24, 12, 4, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(0, c.radius + 2, c.radius * 0.85, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      ctx.fillStyle = '#92400e';
-      ctx.font = '800 12px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('$', c.x, c.y + 0.5);
+      ctx.scale(spinScale, 1);
+      const coinGrad = ctx.createLinearGradient(-c.radius, -c.radius, c.radius, c.radius);
+      coinGrad.addColorStop(0, '#fff3bf');
+      coinGrad.addColorStop(0.45, '#ffd43b');
+      coinGrad.addColorStop(1, '#d97706');
+
+      ctx.fillStyle = coinGrad;
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Внутренний чеканный ободок
+      ctx.strokeStyle = '#9c5a06';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, c.radius - 3.6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Блик-звёздочка на монете
+      ctx.fillStyle = '#fff9db';
+      ctx.beginPath();
+      ctx.arc(-3.5, -3.5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
@@ -3322,10 +3419,28 @@
       ctx.fillStyle = p.color;
       if (p.isCross) {
         const s = p.size;
-        ctx.fillRect(p.x - s * 0.25, p.y - s, s * 0.5, s * 2);
-        ctx.fillRect(p.x - s, p.y - s * 0.25, s * 2, s * 0.5);
+        ctx.strokeStyle = '#14532d';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(p.x - s * 0.28, p.y - s, s * 0.56, s * 2);
+        ctx.fillRect(p.x - s, p.y - s * 0.28, s * 2, s * 0.56);
+      } else if (p.isPuff) {
+        const rad = Math.max(2, p.size * (0.55 + 0.45 * (p.life / p.maxLife)));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        if (p.outlined) {
+          ctx.strokeStyle = '#241206';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
       } else {
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        // Рисованные круглые брызги/искры с тёмным контуром вместо резких квадратов
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(2, p.size * 0.55), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(36, 18, 6, 0.7)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -3418,103 +3533,187 @@
       ctx.fill();
       ctx.restore();
 
-      // ГИГАНТСКАЯ ракета — длиной прямо с размер главной бабки!
+      // ГИГАНТСКАЯ рисованная комикс-ракета (в том же художественном стиле с объёмной покраской, заклёпками и тушью!)
       const ang = Math.atan2(r.targetY - r.y, r.targetX - r.x);
-      const rocketScale = Math.max(1.75, (granny.height * 0.96) / 84);
+      const rocketScale = Math.max(1.72, (granny.height * 0.96) / 86);
       ctx.save();
       ctx.translate(r.x, r.y);
       ctx.rotate(ang);
       ctx.scale(rocketScale, rocketScale);
 
-      // Мощное двойное пламя двигателя сзади
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.moveTo(-40, 0);
-      ctx.lineTo(-76 - Math.random() * 18, -13);
-      ctx.lineTo(-76 - Math.random() * 18, 13);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.moveTo(-40, 0);
-      ctx.lineTo(-60 - Math.random() * 12, -7);
-      ctx.lineTo(-60 - Math.random() * 12, 7);
-      ctx.closePath();
-      ctx.fill();
-
-      // Крупные красные стабилизаторы
-      ctx.fillStyle = '#b91c1c';
-      ctx.strokeStyle = '#1f2937';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-38, -11);
-      ctx.lineTo(-50, -24);
-      ctx.lineTo(-20, -11);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-38, 11);
-      ctx.lineTo(-50, 24);
-      ctx.lineTo(-20, 11);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Массивный корпус ракеты
-      ctx.fillStyle = '#e5e7eb';
-      ctx.strokeStyle = '#1f2937';
+      // Живое многослойное комикс-пламя с тёмным контуром
+      const fl = Math.sin(performance.now() * 0.045) * 9;
+      ctx.fillStyle = '#e8590c';
+      ctx.strokeStyle = '#241206';
       ctx.lineWidth = 2.2;
-      roundRect(ctx, -40, -13, 56, 26, 7);
-      ctx.fill();
-      ctx.stroke();
-
-      // Полосы триколора на корпусе
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-26, -11.5, 9, 23);
-      ctx.fillStyle = '#2563eb';
-      ctx.fillRect(-17, -11.5, 9, 23);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(-8, -11.5, 9, 23);
-
-      // Крупная красная боеголовка
-      ctx.fillStyle = '#dc2626';
       ctx.beginPath();
-      ctx.moveTo(44, 0);
-      ctx.lineTo(15, -13);
-      ctx.lineTo(15, 13);
+      ctx.moveTo(-39, -9);
+      ctx.quadraticCurveTo(-60, -14, -76 - fl, 0);
+      ctx.quadraticCurveTo(-60, 14, -39, 9);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Блик на корпусе
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.fillRect(-34, -8, 44, 4);
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.moveTo(-39, -5.5);
+      ctx.quadraticCurveTo(-52, -7, -60 - fl * 0.5, 0);
+      ctx.quadraticCurveTo(-52, 7, -39, 5.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Сопло двигателя
+      ctx.fillStyle = '#495057';
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-35, -9);
+      ctx.lineTo(-42, -11);
+      ctx.lineTo(-42, 11);
+      ctx.lineTo(-35, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Изогнутые металлические стабилизаторы с покраской и штриховкой
+      const finGrad = ctx.createLinearGradient(0, -24, 0, 24);
+      finGrad.addColorStop(0, '#c92a2a');
+      finGrad.addColorStop(1, '#7a1616');
+      ctx.fillStyle = finGrad;
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-34, -11);
+      ctx.quadraticCurveTo(-44, -18, -48, -25);
+      ctx.lineTo(-27, -21);
+      ctx.lineTo(-16, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-34, 11);
+      ctx.quadraticCurveTo(-44, 18, -48, 25);
+      ctx.lineTo(-27, 21);
+      ctx.lineTo(-16, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Объёмный металлический корпус (тёплый хаки-серебристый градиент как в иллюстрации!)
+      const bodyGrad = ctx.createLinearGradient(0, -14, 0, 14);
+      bodyGrad.addColorStop(0, '#eef0e6');
+      bodyGrad.addColorStop(0.32, '#c8cfc2');
+      bodyGrad.addColorStop(0.72, '#8b9687');
+      bodyGrad.addColorStop(1, '#586257');
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-36, -11);
+      ctx.quadraticCurveTo(-8, -14.5, 16, -12.5);
+      ctx.lineTo(16, 12.5);
+      ctx.quadraticCurveTo(-8, 14.5, -36, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Обтекаемая красная боеголовка с объёмным бликом
+      const noseGrad = ctx.createLinearGradient(0, -13, 0, 13);
+      noseGrad.addColorStop(0, '#ff6b6b');
+      noseGrad.addColorStop(0.4, '#d93829');
+      noseGrad.addColorStop(1, '#7c1712');
+      ctx.fillStyle = noseGrad;
+      ctx.beginPath();
+      ctx.moveTo(16, -12.5);
+      ctx.quadraticCurveTo(35, -9, 46, 0);
+      ctx.quadraticCurveTo(35, 9, 16, 12.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Рисованные металлические швы, потёртость и заклёпки на корпусе
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-16, -12.8);
+      ctx.lineTo(-16, 12.8);
+      ctx.moveTo(2, -13);
+      ctx.lineTo(2, 13);
+      ctx.stroke();
+
+      ctx.fillStyle = '#3b2410';
+      for (const rx of [-26, -7, 10]) {
+        ctx.beginPath();
+        ctx.arc(rx, -8.5, 1.3, 0, Math.PI * 2);
+        ctx.arc(rx, 8.5, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Жёлтая звёздочка-эмблема на борту
+      ctx.fillStyle = '#ffd43b';
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let s = 0; s < 10; s++) {
+        const rr = s % 2 === 0 ? 5.2 : 2.3;
+        const sa = (s * Math.PI) / 5 - Math.PI / 2;
+        const sx = -7 + Math.cos(sa) * rr;
+        const sy = Math.sin(sa) * rr;
+        if (s === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Верхний солнечный блик
+      ctx.strokeStyle = 'rgba(255, 252, 235, 0.65)';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-30, -8);
+      ctx.quadraticCurveTo(-5, -10.5, 28, -5.5);
+      ctx.stroke();
       ctx.restore();
     }
 
-    // Мощные взрывные волны AOE
+    // Комиксные мультяшные облака-взрывы (многолопастные с тушевым контуром, как в комиксе!)
     for (const ex of explosions) {
       const ratio = ex.life / ex.maxLife;
+      const p = 1 - ratio;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, ratio * 0.92);
+      ctx.globalAlpha = Math.max(0, Math.min(1, ratio * 1.25));
+      ctx.translate(ex.x, ex.y);
 
-      const grad = ctx.createRadialGradient(ex.x, ex.y, 8, ex.x, ex.y, ex.radius);
-      grad.addColorStop(0, 'rgba(255, 252, 200, 0.98)');
-      grad.addColorStop(0.35, 'rgba(251, 146, 60, 0.8)');
-      grad.addColorStop(0.7, 'rgba(220, 38, 38, 0.42)');
-      grad.addColorStop(1, 'rgba(127, 29, 29, 0)');
-      ctx.fillStyle = grad;
+      // Внешнее облако взрыва (оранжево-красное с тёмной обводкой)
+      const lobes = 10;
+      ctx.fillStyle = p < 0.45 ? '#f76707' : '#d9480f';
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(ex.x, ex.y, ex.radius, 0, Math.PI * 2);
+      for (let i = 0; i < lobes; i++) {
+        const a1 = (i / lobes) * Math.PI * 2 + (ex.seed || 0);
+        const a2 = ((i + 0.5) / lobes) * Math.PI * 2 + (ex.seed || 0);
+        const rOuter = ex.radius * (0.82 + 0.16 * Math.sin(i * 2.3));
+        const rInner = ex.radius * 0.56;
+        if (i === 0) ctx.moveTo(Math.cos(a1) * rInner, Math.sin(a1) * rInner * 0.72);
+        ctx.quadraticCurveTo(
+          Math.cos(a2) * rOuter,
+          Math.sin(a2) * rOuter * 0.74,
+          Math.cos(((i + 1) / lobes) * Math.PI * 2 + (ex.seed || 0)) * rInner,
+          Math.sin(((i + 1) / lobes) * Math.PI * 2 + (ex.seed || 0)) * rInner * 0.72
+        );
+      }
+      ctx.closePath();
       ctx.fill();
-
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 6 * ratio;
-      ctx.beginPath();
-      ctx.arc(ex.x, ex.y, ex.radius * 0.92, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Яркое кремово-жёлтое ядро взрыва
+      ctx.fillStyle = '#fff3bf';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, ex.radius * 0.48 * ratio, ex.radius * 0.34 * ratio, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }
@@ -3762,6 +3961,7 @@
     coffeeWaves = [];
     rockets = [];
     explosions = [];
+    scorchMarks = [];
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;
