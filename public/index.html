@@ -25,9 +25,9 @@
         <div class="auth-granny-badge">
           <img src="/assets/granny-idle.png" alt="Бабка" />
         </div>
-        <span class="logo-badge">★ ДАЧНАЯ ОБОРОНА ★</span>
+        <span class="logo-badge">ДАЧНАЯ ОБОРОНА</span>
         <h1>Бабки против Зомби</h1>
-        <p class="auth-subtitle">Войди или создай аккаунт, чтобы монеты и прогресс сохранялись на всех устройствах</p>
+        <p class="auth-subtitle">Войди или создай аккаунт — монеты, отряд и волны сохраняются на всех устройствах</p>
       </div>
 
       <div class="auth-tabs">
@@ -71,98 +71,101 @@
     </div>
   </div>
 
-  <!-- Игровой экран -->
+  <!-- Полноэкранная игра (как PvZ / Grow Castle — без «шапки сайта»!) -->
   <div id="game-screen" class="game-screen hidden">
-    <!-- Верхняя панель HUD (деревянная доска в стиле PvZ × СССР) -->
-    <header class="hud-top">
-      <div class="hud-left">
-        <div class="hud-avatar-ring" title="Бабка на посту">
-          <img src="/assets/granny-idle.png" alt="Бабка" />
-        </div>
-        <div class="hud-player-meta">
-          <div class="player-pill">
-            <span class="player-dot"></span>
-            <span id="hud-username">Игрок</span>
-          </div>
-          <span id="save-status" class="save-status">Сохранено ✓</span>
-        </div>
-      </div>
+    <!-- Игровая арена на 100% экрана -->
+    <main class="arena-wrap">
+      <canvas id="game-canvas"></canvas>
+    </main>
 
-      <div class="hud-stats">
-        <div class="stat-box stat-hp" title="Здоровье бабки">
-          <span class="stat-icon">❤️</span>
-          <div class="stat-text">
-            <div class="stat-label">HP Бабки</div>
-            <div id="hud-hp" class="stat-value">100 / 100</div>
-          </div>
-        </div>
-
-        <div class="stat-box stat-coins" title="Монеты">
-          <span class="stat-icon">🪙</span>
-          <div class="stat-text">
-            <div class="stat-label">Монеты</div>
-            <div id="hud-coins" class="stat-value">0</div>
-          </div>
-        </div>
-
-        <div class="stat-box stat-wave" title="Текущая волна">
-          <span class="stat-icon">🚩</span>
-          <div class="stat-text">
-            <div class="stat-label">Волна</div>
-            <div id="hud-wave" class="stat-value">1</div>
-          </div>
-        </div>
-
-        <div class="stat-box stat-kills" title="Побеждено зомби">
-          <span class="stat-icon">🧟</span>
-          <div class="stat-text">
-            <div class="stat-label">Зомби</div>
-            <div id="hud-kills" class="stat-value">0</div>
-          </div>
-        </div>
-
-        <div class="stat-box stat-damage" title="Урон за клик (с учётом комбо)">
-          <span class="stat-icon">🪡</span>
-          <div class="stat-text">
-            <div class="stat-label">Урон</div>
-            <div id="hud-damage" class="stat-value">1</div>
-          </div>
+    <!-- ЛЕВЫЙ ВЕРХНИЙ УГОЛ: Шкала HP бабки + Монеты + Волна -->
+    <div class="hud-tl">
+      <div class="hp-meter stat-hp" title="Здоровье бабки">
+        <div class="hp-heart-medallion" data-ico="heart"></div>
+        <div class="hp-meter-track">
+          <div id="hp-bar-fill" class="hp-bar-fill" style="width: 100%"></div>
+          <span id="hud-hp" class="hp-meter-text">100 / 100</span>
         </div>
       </div>
 
-      <div class="hud-actions">
-        <button id="btn-wave-toggle" class="btn-wave-stop" type="button" title="Остановить волны, чтобы спокойно посмотреть на бабок">
-          ⏸️ Стоп волны
-        </button>
-        <button id="btn-shop" class="btn-secondary" type="button">
-          🛒 Магазин <span id="shop-badge" class="shop-badge hidden">!</span>
-        </button>
-        <button id="btn-sound" class="btn-icon" type="button" title="Звук вкл/выкл">🔊</button>
-        <button id="btn-fullscreen" class="btn-icon" type="button" title="На весь экран">⛶</button>
-        <button id="btn-logout" class="btn-danger" type="button" title="Выйти из аккаунта">Выйти</button>
-      </div>
-    </header>
+      <div class="hud-res-row">
+        <div class="res-pill res-coins" title="Монеты">
+          <span class="res-ico" data-ico="coin"></span>
+          <span id="hud-coins" class="res-val">0</span>
+        </div>
 
-    <!-- Полоска комбо-ярости (шкала как в PvZ) -->
-    <div class="combo-bar-wrap">
-      <div class="combo-info">
-        <span id="combo-label">Ярость вязания: x1.0</span>
-        <span id="combo-hint">Кликай быстрее — бабка злится, спицы бьют сильнее!</span>
-      </div>
-      <div class="combo-track">
-        <div id="combo-fill" class="combo-fill" style="width: 0%"></div>
+        <div class="res-pill res-wave" title="Текущая волна">
+          <span class="res-ico" data-ico="flag"></span>
+          <span class="res-prefix">Волна</span>
+          <span id="hud-wave" class="res-val">1</span>
+        </div>
+
+        <div class="res-pill res-dmg" title="Урон за клик">
+          <span class="res-ico" data-ico="needles"></span>
+          <span id="hud-damage" class="res-val">1</span>
+        </div>
+
+        <!-- Скрытый счётчик для совместимости HUD -->
+        <span id="hud-kills" class="hidden">0</span>
       </div>
     </div>
 
-    <!-- Игровая арена -->
-    <main class="arena-wrap">
-      <canvas id="game-canvas"></canvas>
-      <div id="peace-banner" class="peace-banner hidden">
-        <span class="peace-text">☕ Волны остановлены — бабки отдыхают на даче</span>
-        <button id="btn-next-wave" type="button" class="btn-next-wave">▶️ След. волна</button>
+    <!-- ВЕРХНИЙ ЦЕНТР: Компактная шкала «Ярость вязания» -->
+    <div class="hud-tc">
+      <div class="fury-widget">
+        <div class="fury-head">
+          <span class="fury-ico" data-ico="flame"></span>
+          <span id="combo-label" class="fury-label">Ярость x1.0</span>
+        </div>
+        <div class="combo-track">
+          <div id="combo-fill" class="combo-fill" style="width: 0%"></div>
+        </div>
       </div>
-      <div class="arena-tip">Кликай прямо по нужному зомби для точного выстрела • Слоты «+» — бабки-помощницы</div>
-    </main>
+    </div>
+
+    <!-- ПРАВЫЙ ВЕРХНИЙ УГОЛ: Аккаунт + Игровые кнопки управления -->
+    <div class="hud-tr">
+      <div class="hud-account-pill" title="Профиль и облачное сохранение">
+        <span class="player-dot"></span>
+        <span id="hud-username">Игрок</span>
+        <span id="save-status" class="save-status">Сохранено</span>
+      </div>
+
+      <button id="btn-wave-toggle" class="btn-wave-stop" type="button" title="Остановить или запустить волны">
+        <span class="btn-ico-slot" data-ico="pause"></span>
+        <span class="btn-txt">Стоп</span>
+      </button>
+
+      <button id="btn-sound" class="btn-round" type="button" title="Звук вкл/выкл">
+        <span class="btn-ico-slot" data-ico="soundOn"></span>
+      </button>
+
+      <button id="btn-fullscreen" class="btn-round" type="button" title="Полный экран">
+        <span class="btn-ico-slot" data-ico="fullscreen"></span>
+      </button>
+
+      <button id="btn-logout" class="btn-round btn-round-danger" type="button" title="Выйти из аккаунта">
+        <span class="btn-ico-slot" data-ico="exit"></span>
+      </button>
+    </div>
+
+    <!-- ПЛАШКА МИРНОГО РЕЖИМА (когда волны остановлены) -->
+    <div id="peace-banner" class="peace-banner hidden">
+      <span class="peace-text">Волны остановлены — отряд отдыхает</span>
+      <button id="btn-next-wave" type="button" class="btn-next-wave">
+        <span class="btn-ico-slot" data-ico="play"></span>
+        <span>След. волна</span>
+      </button>
+    </div>
+
+    <!-- ПРАВЫЙ НИЖНИЙ УГОЛ: Культовая кнопка «ЛАВКА» (как в PvZ / Grow Castle) -->
+    <div class="hud-br">
+      <button id="btn-shop" class="btn-shop-fab" type="button">
+        <span class="shop-fab-ico" data-ico="shop"></span>
+        <span class="shop-fab-label">Лавка</span>
+        <span id="shop-badge" class="shop-badge hidden">!</span>
+      </button>
+    </div>
   </div>
 
   <!-- Экран-подсказка поворота телефона в горизонтальный режим -->
@@ -175,16 +178,17 @@
 
       <div class="rotate-phone-anim" aria-hidden="true">
         <div class="phone-outline">
-          <div class="phone-screen">🧶</div>
+          <div class="phone-screen" data-ico="needles"></div>
         </div>
-        <div class="rotate-arrow">↻</div>
+        <div class="rotate-arrow" data-ico="rotate"></div>
       </div>
 
       <h2>Поверни телефон горизонтально!</h2>
-      <p>Игра сделана под широкий дачный экран — переверни телефон боком или нажми кнопку ниже, чтобы развернуть автоматически.</p>
+      <p>Игра сделана под широкий дачный экран — переверни телефон боком или нажми кнопку ниже.</p>
 
       <button id="btn-auto-landscape" type="button" class="btn-primary rotate-btn">
-        🔄 Развернуть горизонтально
+        <span class="btn-ico-slot" data-ico="rotate"></span>
+        <span>Развернуть горизонтально</span>
       </button>
       <button id="btn-skip-rotate" type="button" class="btn-skip-rotate">
         Всё равно играть вертикально
@@ -192,7 +196,7 @@
     </div>
   </div>
 
-  <!-- Экран проигрыша в стиле PvZ × Советская дача (живая деревянная доска + фотокарточка кота) -->
+  <!-- Экран проигрыша: живая деревянная доска + фотокарточка кота -->
   <div id="gameover-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop gameover-backdrop"></div>
     <div class="modal-content gameover-card">
@@ -215,29 +219,30 @@
         </div>
 
         <div class="gameover-right">
-          <div class="gameover-stamp">ОБОРОНА ПРОРВАНА!</div>
+          <div class="gameover-stamp">ОБОРОНА ПРОРВАНА</div>
           <h2 class="gameover-title">ЗОМБИ СЪЕЛ ТВОИХ КОТОВ!</h2>
           <p class="gameover-subtitle">
-            Незваные гости прорвались на крыльцо — но твои монеты и прогресс надёжно сохранены!
+            Незваные гости прорвались на крыльцо — но твои монеты и прогресс надёжно сохранены.
           </p>
 
           <div class="gameover-stats">
             <div class="go-stat">
-              <span>🚩 Волна</span>
+              <span class="go-stat-lbl"><i data-ico="flag"></i> Волна</span>
               <strong id="go-wave">1</strong>
             </div>
             <div class="go-stat go-stat-coins">
-              <span>🪙 Монеты</span>
-              <strong id="go-coins">0 🪙</strong>
+              <span class="go-stat-lbl"><i data-ico="coin"></i> Монеты</span>
+              <strong id="go-coins">0</strong>
             </div>
             <div class="go-stat">
-              <span>🧟 Зомби</span>
+              <span class="go-stat-lbl"><i data-ico="skull"></i> Зомби</span>
               <strong id="go-kills">0</strong>
             </div>
           </div>
 
           <button id="btn-restart" type="button" class="btn-gameover-retry">
-            🧶 Схватить спицы и отомстить!
+            <span class="btn-ico-slot" data-ico="needles"></span>
+            <span>Схватить спицы и отомстить!</span>
           </button>
         </div>
       </div>
@@ -251,52 +256,57 @@
       <div class="wood-rivet tl"></div>
       <div class="wood-rivet tr"></div>
       <div class="modal-header">
-        <h2>🧺 Лавка Бабки</h2>
-        <button id="btn-close-shop" class="modal-close" type="button">✕</button>
+        <h2 class="modal-title-ico"><span data-ico="shop"></span> Лавка Бабки</h2>
+        <button id="btn-close-shop" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
       </div>
 
       <div class="shop-stats-grid">
         <div class="mini-stat mini-stat-coins">
-          <span>Монеты в кошельке</span>
-          <strong id="shop-coins">0 🪙</strong>
+          <span>Монеты</span>
+          <strong id="shop-coins">0</strong>
         </div>
         <div class="mini-stat">
-          <span>Базовый урон спицы</span>
+          <span>Урон спицы</span>
           <strong id="shop-click-dmg">1</strong>
         </div>
         <div class="mini-stat">
-          <span>Авто-выстрелы/сек</span>
+          <span>Авто-урон/сек</span>
           <strong id="shop-auto-dps">0</strong>
         </div>
         <div class="mini-stat">
-          <span>Всего кликов / монет</span>
+          <span>Побеждено зомби</span>
           <strong id="shop-clicks">0</strong>
         </div>
       </div>
 
       <div class="shop-tabs">
-        <button type="button" class="shop-tab active" data-shop-tab="upgrades">🪡 Улучшения</button>
-        <button type="button" class="shop-tab" data-shop-tab="allies">👵 Бабки-помощницы</button>
+        <button type="button" class="shop-tab active" data-shop-tab="upgrades">
+          <span data-ico="needles"></span> Улучшения
+        </button>
+        <button type="button" class="shop-tab" data-shop-tab="allies">
+          <span data-ico="squad"></span> Отряд бабок
+        </button>
       </div>
 
       <div id="shop-items-list" class="shop-preview-list"></div>
     </div>
   </div>
 
-  <!-- Окно выбора бабки на слот (карточки + живая моделька + диалог с озвучкой из мема!) -->
+  <!-- Окно выбора бабки на слот (карточки + живая моделька + озвучка) -->
   <div id="slot-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" id="slot-backdrop"></div>
     <div class="modal-content shop-card roster-modal-card">
       <div class="wood-rivet tl"></div>
       <div class="wood-rivet tr"></div>
       <div class="modal-header">
-        <h2 id="slot-modal-title">👵 Выбор бабки на слот #1</h2>
-        <button id="btn-close-slot" class="modal-close" type="button">✕</button>
+        <h2 id="slot-modal-title" class="modal-title-ico">Выбор бабки</h2>
+        <button id="btn-close-slot" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
       </div>
       <div id="slot-modal-body" class="slot-modal-body"></div>
     </div>
   </div>
 
+  <script src="/js/icons.js"></script>
   <script src="/js/sprites.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/game.js"></script>

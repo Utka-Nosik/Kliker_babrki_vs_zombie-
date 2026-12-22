@@ -1,4 +1,19 @@
 (function () {
+  // ===== Хелпер рисованных SVG-иконок (без системных эмодзи!) =====
+  function ico(name) {
+    return (window.GAME_ICONS && window.GAME_ICONS[name]) || '';
+  }
+
+  function hydrateStaticIcons() {
+    document.querySelectorAll('[data-ico]').forEach((el) => {
+      const key = el.getAttribute('data-ico');
+      if (key && window.GAME_ICONS && window.GAME_ICONS[key]) {
+        el.innerHTML = window.GAME_ICONS[key];
+      }
+    });
+  }
+  hydrateStaticIcons();
+
   // ===== DOM элементы =====
   const authScreen = document.getElementById('auth-screen');
   const gameScreen = document.getElementById('game-screen');
@@ -12,6 +27,7 @@
   const hudUsername = document.getElementById('hud-username');
   const saveStatus = document.getElementById('save-status');
   const hudHp = document.getElementById('hud-hp');
+  const hpBarFill = document.getElementById('hp-bar-fill');
   const statHpBox = hudHp ? hudHp.closest('.stat-hp') : null;
   const hudCoins = document.getElementById('hud-coins');
   const hudWave = document.getElementById('hud-wave');
@@ -404,7 +420,7 @@
   const UPGRADE_DEFS = [
     {
       id: 'sharp_needles',
-      icon: '🪡',
+      iconKey: 'needles',
       title: 'Заточенные спицы',
       baseCost: 15,
       growth: 1.48,
@@ -414,7 +430,7 @@
     },
     {
       id: 'auto_yarn',
-      icon: '🧶',
+      iconKey: 'yarn',
       title: 'Клубок авто-стрельбы',
       baseCost: 40,
       growth: 1.55,
@@ -426,27 +442,27 @@
     },
     {
       id: 'hot_tea',
-      icon: '☕',
+      iconKey: 'tea',
       title: 'Горячий чай с малиной',
       baseCost: 55,
       growth: 1.65,
       maxLevel: 8,
       describe: (lvl) =>
-        `Ярость растёт быстрее и держится дольше, макс. комбо: x${(4 + lvl * 0.5).toFixed(1)} → x${(4 + (lvl + 1) * 0.5).toFixed(1)}`,
+        `Ярость растёт быстрее и держится дольше, макс. комбо: x${(4 + lvl * 0.5).toFixed(1)} -> x${(4 + (lvl + 1) * 0.5).toFixed(1)}`,
     },
     {
       id: 'heavy_needles',
-      icon: '🥿',
+      iconKey: 'slipper',
       title: 'Тяжёлые спицы',
       baseCost: 45,
       growth: 1.6,
       maxLevel: 10,
       describe: (lvl) =>
-        `Отталкивает зомби сильнее при попадании (+${lvl * 4} → +${(lvl + 1) * 4} отброс)`,
+        `Отталкивает зомби сильнее при попадании (+${lvl * 4} -> +${(lvl + 1) * 4} отброс)`,
     },
     {
       id: 'piggy_bank',
-      icon: '🪙',
+      iconKey: 'piggy',
       title: 'Бабушкина копилка',
       baseCost: 65,
       growth: 1.65,
@@ -456,7 +472,7 @@
     },
     {
       id: 'warm_shawl',
-      icon: '🧣',
+      iconKey: 'shawl',
       title: 'Тёплая шаль',
       baseCost: 35,
       growth: 1.52,
@@ -526,7 +542,7 @@
       id: 'hero_tatyana',
       code: 1,
       kind: 'buffer',
-      icon: '☕',
+      iconKey: 'coffee',
       name: 'Татьяна из кофе',
       role: 'Бодрящий бафф команды',
       color: '#c2410c',
@@ -537,21 +553,18 @@
       previewBuffImg: '/assets/tatyana-buff.png',
       voiceAudio: tatyanaDialogAudio,
       dialogue: [
-        { time: 0, speaker: 'Татьяна', text: '«А это кто?»', mini: false },
-        { time: 1800, speaker: 'Мини-Татьяна (в кружке)', text: '«Я Татьяна!»', mini: true },
-        { time: 3500, speaker: 'Татьяна', text: '«Я тоже Татьяна!»', mini: false },
-        { time: 5400, speaker: 'Татьяна', text: '«Откуда ты взялась?»', mini: false },
-        { time: 7200, speaker: 'Мини-Татьяна (в кружке)', text: '«Из кофе!» ☕', mini: true, wavePose: true },
+        { time: 0, wavePose: false },
+        { time: 7200, wavePose: true },
       ],
-      desc: 'Стоит с кружкой кофе (а внутри ещё одна Татьяна!). Периодически машет кружкой и бодрит всю команду — ускоряет перезарядку (КД) всех бабок и поддерживает ярость!',
+      desc: 'Стоит с кружкой кофе (а внутри ещё одна Татьяна!). Периодически машет кружкой и бодрит всю команду — ускоряет перезарядку (КД) всех бабок и поддерживает ярость.',
     },
     {
       id: 'hero_patriotka',
       code: 6,
       kind: 'artillery',
-      icon: '🚀',
+      iconKey: 'rocket',
       name: 'Патриотка',
-      role: 'Ракетный удар по площади (AOE)',
+      role: 'Ракетный удар по площади',
       color: '#b91c1c',
       baseCost: 180,
       growth: 1.62,
@@ -560,12 +573,10 @@
       previewBuffImg: '/assets/patriotka-ult.png',
       voiceAudio: patriotkaDialogAudio,
       dialogue: [
-        { time: 0, speaker: 'Патриотка', text: '«Жрите, срите...»', mini: false },
-        { time: 1800, speaker: 'Патриотка', text: '«А война идёт! ВОЙНА!»', mini: false },
-        { time: 4200, speaker: 'Патриотка', text: '«Война за Россию...»', mini: false },
-        { time: 6500, speaker: 'Патриотка', text: '«МАТУШКУУУУУУ!» 🚀', mini: false, wavePose: true },
+        { time: 0, wavePose: false },
+        { time: 6500, wavePose: true },
       ],
-      desc: 'Пассивно вызывает с неба падающие ракеты, которые взрываются и наносят огромный урон по площади (AOE) всем зомби рядом!',
+      desc: 'Пассивно вызывает с неба огромные ракеты, которые взрываются и наносят сокрушительный урон по площади (AOE) всем зомби рядом.',
     },
   ];
 
@@ -762,9 +773,9 @@
       floatingTexts.push({
         x: rt.x,
         y: rt.y - rt.height * 0.45,
-        text: `${def.icon} НА ПОСТУ!`,
+        text: `${def.name.split(' ')[0].toUpperCase()} НА ПОСТУ!`,
         color: '#fde047',
-        size: 17,
+        size: 16,
         vy: -55,
         life: 1.0,
         maxLife: 1.0,
@@ -818,7 +829,7 @@
       floatingTexts.push({
         x: rt.x,
         y: rt.y - rt.height * 0.45,
-        text: `${def.icon} УР. ${lvl + 1}!`,
+        text: `УРОВЕНЬ ${lvl + 1}!`,
         color: '#fde047',
         size: 18,
         vy: -55,
@@ -851,7 +862,7 @@
     if (activeSlotIndex === null || !slotModalBody) return;
     const slotIdx = activeSlotIndex;
     const currentInSlot = getSlotHero(slotIdx);
-    slotModalTitle.textContent = `👵 Место #${slotIdx + 1} — Выбор бабки`;
+    slotModalTitle.innerHTML = `<span>${ico('squad')}</span> Место #${slotIdx + 1} — Выбор бабки`;
     slotModalBody.innerHTML = '';
 
     // 1. Сетка карточек всех бабок-помощниц
@@ -870,23 +881,23 @@
 
       const thumbHtml = def.previewImg
         ? `<img src="${def.previewImg}" alt="${def.name}" />`
-        : `<span>${def.icon}</span>`;
+        : ico(def.iconKey || 'squad');
 
-      let tagText = `${getHeroCost(def, 0)} 🪙`;
+      let tagHtml = `${getHeroCost(def, 0)} <i style="width:12px;height:12px;display:inline-flex">${ico('coin')}</i>`;
       let tagCls = '';
       if (isHere) {
-        tagText = `Тут • Ур.${lvl}`;
+        tagHtml = `Тут • Ур.${lvl}`;
         tagCls = ' tag-here';
       } else if (placedIdx !== -1) {
-        tagText = `Слот #${placedIdx + 1}`;
+        tagHtml = `Место #${placedIdx + 1}`;
       } else if (lvl > 0) {
-        tagText = `Куплена • Ур.${lvl}`;
+        tagHtml = `Ур.${lvl}`;
       }
 
       card.innerHTML = `
         <div class="roster-card-thumb">${thumbHtml}</div>
         <div class="roster-card-name">${def.name}</div>
-        <span class="roster-card-tag${tagCls}">${tagText}</span>
+        <span class="roster-card-tag${tagCls}">${tagHtml}</span>
       `;
 
       card.addEventListener('click', () => {
@@ -897,7 +908,7 @@
     }
     slotModalBody.appendChild(grid);
 
-    // 2. Витрина выбранной бабки: моделька + живой диалог с голосом + статы + кнопки
+    // 2. Витрина выбранной бабки: моделька + озвучка + статы + кнопки
     const def = getHeroById(selectedHeroId) || HERO_DEFS[0];
     const lvl = getHeroLevel(def.id);
     const isBought = lvl > 0;
@@ -911,37 +922,29 @@
 
     const modelHtml = def.previewImg
       ? `<img id="showcase-model-img" class="hero-model-img" src="${def.previewImg}" alt="${def.name}" />`
-      : `<div class="hero-model-placeholder" style="background:${def.color}"><span>${def.icon}</span><div>СПРАЙТ</div></div>`;
-
-    const linesHtml = (def.dialogue || [])
-      .map(
-        (l) =>
-          `<div class="dialogue-line${l.mini ? ' mini' : ''}"><strong>${l.speaker}:</strong> ${l.text}</div>`
-      )
-      .join('');
+      : `<div class="hero-model-placeholder" style="background:${def.color}"><span>${ico(def.iconKey || 'squad')}</span></div>`;
 
     let statsChipsHtml = '';
     if (def.kind === 'buffer') {
       const st = getTatyanaStats(Math.max(1, lvl));
       statsChipsHtml = `
-        <span class="slot-stat-chip">☕ Ускорение КД: +${st.speedBonusPct}%</span>
-        <span class="slot-stat-chip">⏱️ Длительность: ${st.duration.toFixed(1)}с</span>
-        <span class="slot-stat-chip">🔄 Раз в ${st.cd.toFixed(1)}с</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('coffee')}</span> КД +${st.speedBonusPct}%</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> ${st.duration.toFixed(1)}с</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('rotate')}</span> Раз в ${st.cd.toFixed(1)}с</span>
       `;
     } else if (def.kind === 'artillery') {
       const ps = getPatriotkaStats(Math.max(1, lvl));
       statsChipsHtml = `
-        <span class="slot-stat-chip">🚀 Ракет: ${ps.count} шт.</span>
-        <span class="slot-stat-chip">💥 AOE урон: ${ps.dmg}</span>
-        <span class="slot-stat-chip">🔄 Раз в ${ps.cd.toFixed(1)}с</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('rocket')}</span> ${ps.count} ракет</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> AOE ${ps.dmg}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ps.cd.toFixed(1)}с</span>
       `;
     } else {
       const dmg = getHeroDamage(def, Math.max(1, lvl));
       const rate = getHeroRate(def, Math.max(1, lvl));
       statsChipsHtml = `
-        <span class="slot-stat-chip">⚔️ Урон: ${dmg}</span>
-        <span class="slot-stat-chip">⚡ Скорость: ${rate.toFixed(1)}/с</span>
-        ${def.slowSec > 0 ? `<span class="slot-stat-chip">❄️ Замедл.: 35%</span>` : ''}
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('needles')}</span> Урон ${dmg}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('bolt')}</span> ${rate.toFixed(1)}/с</span>
       `;
     }
 
@@ -949,17 +952,17 @@
       <div class="hero-model-stage">${modelHtml}</div>
       <div class="hero-details-col">
         <div class="hero-header-row">
-          <h3>${def.icon} ${def.name}</h3>
+          <h3><span class="inline-ico">${ico(def.iconKey || 'squad')}</span> ${def.name}</h3>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span class="shop-item-lvl">${isBought ? `Ур. ${lvl}/${def.maxLevel}` : def.role}</span>
-            ${def.voiceAudio ? `<button type="button" id="btn-replay-dialog" class="btn-replay-voice">🔊 Голос</button>` : ''}
+            ${def.voiceAudio ? `<button type="button" id="btn-replay-dialog" class="btn-replay-voice"><span class="inline-ico">${ico('soundOn')}</span> Голос</button>` : ''}
           </div>
         </div>
 
         <div class="hero-ability-desc">${def.desc}</div>
         <div class="slot-summary-stats">
           ${statsChipsHtml}
-          <span class="slot-stat-chip">🪙 У тебя: ${state.coins.toLocaleString('ru-RU')}</span>
+          <span class="slot-stat-chip"><span class="inline-ico">${ico('coin')}</span> ${state.coins.toLocaleString('ru-RU')}</span>
         </div>
       </div>
     `;
@@ -971,7 +974,7 @@
       replayBtn.addEventListener('click', () => playHeroDialogue(def));
     }
 
-    // 3. Кнопки действий (Купить и поставить / Переставить / Улучшить / Убрать)
+    // 3. Кнопки действий
     const actionsRow = document.createElement('div');
     actionsRow.className = 'slot-actions-row';
 
@@ -979,7 +982,7 @@
       const buyBtn = document.createElement('button');
       buyBtn.type = 'button';
       buyBtn.className = 'btn-buy slot-action-btn';
-      buyBtn.textContent = `Купить и поставить на место #${slotIdx + 1} (${cost.toLocaleString('ru-RU')} 🪙)`;
+      buyBtn.innerHTML = `Нанять на место #${slotIdx + 1} (${cost.toLocaleString('ru-RU')} <span class="inline-ico">${ico('coin')}</span>)`;
       buyBtn.disabled = state.coins < cost;
       buyBtn.addEventListener('click', () => buyOrUpgradeHero(def.id, slotIdx));
       actionsRow.appendChild(buyBtn);
@@ -1003,7 +1006,7 @@
         upgBtn.textContent = 'МАКС. УРОВЕНЬ';
         upgBtn.disabled = true;
       } else {
-        upgBtn.textContent = `Улучшить до ур. ${lvl + 1} (${cost.toLocaleString('ru-RU')} 🪙)`;
+        upgBtn.innerHTML = `Улучшить до ур. ${lvl + 1} (${cost.toLocaleString('ru-RU')} <span class="inline-ico">${ico('coin')}</span>)`;
         upgBtn.disabled = state.coins < cost;
         upgBtn.addEventListener('click', () => buyOrUpgradeHero(def.id, isHere ? slotIdx : null));
       }
@@ -1023,9 +1026,6 @@
 
     if (autoPlayDialogue) {
       playHeroDialogue(def);
-    } else {
-      // Подсветить все реплики без повторного запуска звука
-      showcase.querySelectorAll('.dialogue-line').forEach((el) => el.classList.add('spoken'));
     }
   }
 
@@ -1076,7 +1076,7 @@
     floatingTexts.push({
       x: granny.x,
       y: granny.y - granny.height * 0.42,
-      text: `ПОЛНОЕ HP! ❤️`,
+      text: 'ПОЛНОЕ HP!',
       color: '#4ade80',
       size: 20,
       vy: -55,
@@ -1101,18 +1101,22 @@
           def.kind === 'buffer'
             ? `Ускоряет КД команды на +${getTatyanaStats(Math.max(1, lvl)).speedBonusPct}%`
             : def.kind === 'artillery'
-              ? `${getPatriotkaStats(Math.max(1, lvl)).count} ракеты по ${getPatriotkaStats(Math.max(1, lvl)).dmg} AOE урона`
+              ? `${getPatriotkaStats(Math.max(1, lvl)).count} ракет по ${getPatriotkaStats(Math.max(1, lvl)).dmg} AOE урона`
               : `${getHeroDamage(def, Math.max(1, lvl))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
 
         const row = document.createElement('div');
         row.className = 'shop-item';
+        const thumb = def.previewImg
+          ? `<img src="${def.previewImg}" alt="${def.name}" />`
+          : ico(def.iconKey || 'squad');
         row.innerHTML = `
+          <div class="shop-item-icon-box">${thumb}</div>
           <div class="shop-item-info">
             <div class="shop-item-head">
-              <span class="shop-item-title">${def.icon} ${def.name}</span>
-              <span class="shop-item-lvl">${placedIdx !== -1 ? `Место #${placedIdx + 1} • Ур.${lvl}` : lvl > 0 ? `Ур. ${lvl}` : `${cost} 🪙`}</span>
+              <span class="shop-item-title">${def.name}</span>
+              <span class="shop-item-lvl">${placedIdx !== -1 ? `Место #${placedIdx + 1} • Ур.${lvl}` : lvl > 0 ? `Ур. ${lvl}` : `${cost} монет`}</span>
             </div>
-            <div class="shop-item-desc">${def.desc} (${extraDesc})</div>
+            <div class="shop-item-desc">${extraDesc}</div>
           </div>
         `;
 
@@ -1139,10 +1143,11 @@
     const healRow = document.createElement('div');
     healRow.className = 'shop-item consumable';
     healRow.innerHTML = `
+      <div class="shop-item-icon-box">${ico('jam')}</div>
       <div class="shop-item-info">
         <div class="shop-item-head">
-          <span class="shop-item-title">🍓 Малиновое варенье</span>
-          <span class="shop-item-lvl">HP: ${Math.ceil(granny.hp)}/${granny.maxHp}</span>
+          <span class="shop-item-title">Малиновое варенье</span>
+          <span class="shop-item-lvl">HP ${Math.ceil(granny.hp)}/${granny.maxHp}</span>
         </div>
         <div class="shop-item-desc">Мгновенно восстанавливает здоровье бабки до 100%</div>
       </div>
@@ -1150,7 +1155,9 @@
     const healBtn = document.createElement('button');
     healBtn.type = 'button';
     healBtn.className = 'btn-buy';
-    healBtn.textContent = isFullHp ? 'Полное HP' : `${healCost} 🪙`;
+    healBtn.innerHTML = isFullHp
+      ? 'Полное HP'
+      : `${healCost} <span class="inline-ico">${ico('coin')}</span>`;
     healBtn.disabled = isFullHp || state.coins < healCost;
     healBtn.addEventListener('click', buyHealJam);
     healRow.appendChild(healBtn);
@@ -1165,9 +1172,10 @@
       const row = document.createElement('div');
       row.className = 'shop-item';
       row.innerHTML = `
+        <div class="shop-item-icon-box">${ico(def.iconKey)}</div>
         <div class="shop-item-info">
           <div class="shop-item-head">
-            <span class="shop-item-title">${def.icon} ${def.title}</span>
+            <span class="shop-item-title">${def.title}</span>
             <span class="shop-item-lvl">Ур. ${lvl}/${def.maxLevel}</span>
           </div>
           <div class="shop-item-desc">${def.describe(lvl)}</div>
@@ -1181,7 +1189,7 @@
         btn.textContent = 'МАКС.';
         btn.disabled = true;
       } else {
-        btn.textContent = `${cost.toLocaleString('ru-RU')} 🪙`;
+        btn.innerHTML = `${cost.toLocaleString('ru-RU')} <span class="inline-ico">${ico('coin')}</span>`;
         btn.disabled = state.coins < cost;
         btn.addEventListener('click', () => buyUpgrade(def.id));
       }
@@ -1399,7 +1407,7 @@
     setSaveStatus('Сохранение...', 'saving');
     try {
       await window.GameAPI.saveProgress(state, false);
-      setSaveStatus('Сохранено ✓');
+      setSaveStatus('Сохранено');
     } catch {
       isDirty = true;
       setSaveStatus('Ошибка сохранения', 'error');
@@ -1437,6 +1445,10 @@
     if (hudHp) {
       hudHp.textContent = `${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`;
     }
+    if (hpBarFill) {
+      const pct = Math.max(0, Math.min(100, (granny.hp / Math.max(1, granny.maxHp)) * 100));
+      hpBarFill.style.width = `${pct}%`;
+    }
     if (statHpBox) {
       statHpBox.classList.toggle('low-hp', granny.hp <= granny.maxHp * 0.3);
     }
@@ -1447,7 +1459,7 @@
     hudDamage.textContent = String(getCurrentClickDamage());
 
     const mult = getComboMultiplier();
-    comboLabel.textContent = `Ярость вязания: x${mult.toFixed(1)}`;
+    comboLabel.textContent = `Ярость x${mult.toFixed(1)}`;
     comboFill.style.width = `${Math.min(100, Math.round(comboEnergy))}%`;
 
     if (shopBadge) {
@@ -1455,20 +1467,22 @@
     }
 
     if (!shopModal.classList.contains('hidden')) {
-      shopCoins.textContent = `${state.coins.toLocaleString('ru-RU')} 🪙`;
+      shopCoins.textContent = state.coins.toLocaleString('ru-RU');
       shopClickDmg.textContent = String(state.clickDamage);
       if (shopAutoDps) {
         const totalDps = getTotalPassiveDps();
-        shopAutoDps.textContent = totalDps > 0 ? `${Math.round(totalDps)}/сек` : '0';
+        shopAutoDps.textContent = totalDps > 0 ? `${Math.round(totalDps)}/с` : '0';
       }
-      shopClicks.textContent = `${state.totalClicks.toLocaleString('ru-RU')} / ${state.totalCoinsEarned.toLocaleString('ru-RU')} 🪙`;
+      shopClicks.textContent = state.zombiesKilled.toLocaleString('ru-RU');
     }
   }
 
   // ===== Остановка волн (мирный режим) и запуск следующей волны =====
   function updateWaveToggleUI() {
     if (btnWaveToggle) {
-      btnWaveToggle.textContent = wavesStopped ? '▶️ След. волна' : '⏸️ Стоп волны';
+      btnWaveToggle.innerHTML = wavesStopped
+        ? `<span class="btn-ico-slot">${ico('play')}</span><span class="btn-txt">В бой</span>`
+        : `<span class="btn-ico-slot">${ico('pause')}</span><span class="btn-txt">Стоп</span>`;
       btnWaveToggle.classList.toggle('is-paused', wavesStopped);
     }
     if (peaceBanner) {
@@ -1539,7 +1553,7 @@
     flushSave(false);
 
     goWave.textContent = String(state.wave);
-    goCoins.textContent = `${state.coins.toLocaleString('ru-RU')} 🪙`;
+    goCoins.textContent = state.coins.toLocaleString('ru-RU');
     goKills.textContent = state.zombiesKilled.toLocaleString('ru-RU');
     gameoverModal.classList.remove('hidden');
   }
@@ -1585,7 +1599,7 @@
     floatingTexts.push({
       x: granny.x + (Math.random() - 0.5) * 30,
       y: granny.y - granny.height * 0.45,
-      text: `-${amount} ❤️`,
+      text: `-${amount}`,
       color: '#f87171',
       size: 20,
       vy: -65,
@@ -1633,9 +1647,9 @@
         floatingTexts.push({
           x: attackerZombie.x,
           y: attackerZombie.y - attackerZombie.height * 0.56,
-          text: `-${stealAmt} 🪙 УКРАЛ!`,
+          text: `УКРАЛ -${stealAmt}!`,
           color: '#fbbf24',
-          size: 19,
+          size: 18,
           vy: -72,
           life: 1.05,
           maxLife: 1.05,
@@ -1657,7 +1671,7 @@
   const ZOMBIE_TYPES = [
     {
       type: 'doctor',
-      name: 'Врач 💚',
+      name: 'Врач',
       hpMult: 1.05,
       speedMult: 1.0,
       rewardMult: 1.1,
@@ -1671,23 +1685,23 @@
     },
     {
       type: 'controller',
-      name: 'Контролёрша 🚌',
-      hpMult: 1.95,        // Крупный крепкий танк!
-      speedMult: 0.74,     // Тяжёлая уверенная походка
+      name: 'Контролёрша',
+      hpMult: 1.95,
+      speedMult: 0.74,
       rewardMult: 1.65,
       dmgMult: 1.35,
-      scaleMult: 1.24,     // Заметно крупнее и шире обычных зомби!
+      scaleMult: 1.24,
       aspectRatio: 0.92,
-      knockbackResist: 0.55, // Тяжёлая — отталкивается слабее!
+      knockbackResist: 0.55,
       isRanged: false,
       weight: 26,
       badgeColor: '#93c5fd',
     },
     {
       type: 'scammer',
-      name: 'Мошенник 💼',
+      name: 'Мошенник',
       hpMult: 1.15,
-      speedMult: 1.12,     // Шустрый воришка — лучше убить первым!
+      speedMult: 1.12,
       rewardMult: 1.6,
       dmgMult: 0.95,
       scaleMult: 1.0,
@@ -1699,11 +1713,11 @@
     },
     {
       type: 'diva',
-      name: 'НЕ шалава 💄',
-      hpMult: 0.72,        // Небольшое HP — стеклянная пушка, нужно быстро снести!
+      name: 'НЕ шалава',
+      hpMult: 0.72,
       speedMult: 1.08,
       rewardMult: 1.35,
-      dmgMult: 0.85,       // Балансный дальний урон с центра поля
+      dmgMult: 0.85,
       scaleMult: 1.0,
       aspectRatio: 0.58,
       knockbackResist: 0,
@@ -2084,7 +2098,7 @@
       floatingTexts.push({
         x: viewW / 2,
         y: viewH * 0.28,
-        text: `ВОЛНА ${state.wave}! (+15 ❤️)`,
+        text: `ВОЛНА ${state.wave}! (+15 HP)`,
         color: '#60a5fa',
         size: 26,
         vy: -35,
@@ -2120,7 +2134,7 @@
       floatingTexts.push({
         x: zombie.x,
         y: zombie.y - (zombie.height || zombie.size) * 0.58,
-        text: `Возврат 50%: +${returnedStolen} 🪙`,
+        text: `Возврат 50%: +${returnedStolen}`,
         color: '#fde047',
         size: 17,
         vy: -55,
@@ -2164,7 +2178,7 @@
     floatingTexts.push({
       x: coin.x,
       y: coin.y - 10,
-      text: `+${coin.value} 🪙`,
+      text: `+${coin.value}`,
       color: '#fde047',
       size: 16,
       vy: -55,
@@ -2196,9 +2210,9 @@
     floatingTexts.push({
       x: rt.x,
       y: rt.y - rt.height * 0.56,
-      text: `☕ Я ТАТЬЯНА! КД +${st.speedBonusPct}%`,
+      text: `Я ТАТЬЯНА! КД +${st.speedBonusPct}%`,
       color: '#fde047',
-      size: 18,
+      size: 17,
       vy: -52,
       life: 1.3,
       maxLife: 1.3,
@@ -2480,9 +2494,9 @@
           floatingTexts.push({
             x: z.x + (Math.random() - 0.5) * 18,
             y: z.y - (z.height || z.size) * 0.48,
-            text: `+${healAmt} 💚`,
+            text: `+${healAmt} HP`,
             color: '#4ade80',
-            size: 16,
+            size: 15,
             vy: -48,
             life: 0.8,
             maxLife: 0.8,
@@ -2928,17 +2942,25 @@
         ctx.fill();
       }
 
-      // Значок уровня и иконка кофейного баффа
+      // Значок уровня под помощницей (чистая деревянная табличка без эмодзи)
       ctx.save();
-      const buffMark = coffeeBuffTimer > 0 && def.kind === 'attacker' ? ' ☕' : '';
-      const lvlTag = `${def.icon} Ур.${lvl}${buffMark}` + (canUpgrade ? ' ▲' : '');
-      ctx.font = '800 11px "Segoe UI", sans-serif';
+      const lvlTag = `Ур.${lvl}` + (canUpgrade ? ' +' : '');
+      ctx.font = '800 11px "Nunito", "Segoe UI", sans-serif';
+      const pillW = Math.max(46, ctx.measureText(lvlTag).width + 14);
+      const pillH = 16;
+      const px = ax - pillW / 2;
+      const py = rt.feetY - 6;
+      ctx.fillStyle = canUpgrade ? '#3d811c' : '#4b2910';
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 2;
+      roundRect(ctx, px, py, pillW, pillH, 6);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.textAlign = 'center';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(20, 10, 4, 0.9)';
-      ctx.strokeText(lvlTag, ax, rt.feetY + 5);
-      ctx.fillStyle = canUpgrade ? '#86efac' : '#ffe89e';
-      ctx.fillText(lvlTag, ax, rt.feetY + 5);
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = canUpgrade ? '#fff5d6' : '#ffe89e';
+      ctx.fillText(lvlTag, ax, py + pillH / 2 + 0.5);
       ctx.restore();
   }
 
@@ -3078,13 +3100,13 @@
       ctx.fill();
     }
 
-    ctx.font = '800 12px "Segoe UI", sans-serif';
+    ctx.font = '800 11.5px "Nunito", "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-    const hpText = `❤️ ${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`;
+    ctx.strokeStyle = 'rgba(20, 10, 4, 0.88)';
+    const hpText = `${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`;
     ctx.strokeText(hpText, gx, barY - 4);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#fff5dc';
     ctx.fillText(hpText, gx, barY - 4);
   }
 
@@ -3169,15 +3191,14 @@
         ctx.fill();
       }
 
-      ctx.font = '800 11px "Segoe UI", sans-serif';
+      ctx.font = '800 11px "Nunito", "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.82)';
-      const stolenPart = z.stolenCoins > 0 ? ` [-${z.stolenCoins}🪙]` : '';
-      const slowPart = z.slowTimer > 0 ? ' ❄️' : '';
-      const fullLabel = `${z.name}${stolenPart}${slowPart} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`;
+      ctx.strokeStyle = 'rgba(20, 10, 4, 0.88)';
+      const stolenPart = z.stolenCoins > 0 ? ` [-${z.stolenCoins}]` : '';
+      const fullLabel = `${z.name}${stolenPart} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`;
       ctx.strokeText(fullLabel, zx, barY - 4);
-      ctx.fillStyle = z.stolenCoins > 0 ? '#fca5a5' : (z.badgeColor || '#ffffff');
+      ctx.fillStyle = z.stolenCoins > 0 ? '#fca5a5' : (z.badgeColor || '#fff5dc');
       ctx.fillText(fullLabel, zx, barY - 4);
     }
   }
@@ -3669,7 +3690,7 @@
   if (slotBackdrop) slotBackdrop.addEventListener('click', closeSlotModal);
   btnSound.addEventListener('click', () => {
     soundEnabled = !soundEnabled;
-    btnSound.textContent = soundEnabled ? '🔊' : '🔇';
+    btnSound.innerHTML = `<span class="btn-ico-slot">${ico(soundEnabled ? 'soundOn' : 'soundOff')}</span>`;
   });
 
   if (btnFullscreen) {
@@ -3751,7 +3772,7 @@
     screenDamageFlash = 0;
 
     hudUsername.textContent = user.username;
-    setSaveStatus('Сохранено ✓');
+    setSaveStatus('Сохранено');
 
     gameoverModal.classList.add('hidden');
     authScreen.classList.add('hidden');
