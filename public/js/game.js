@@ -174,6 +174,9 @@
     playTone(520, 210, 0.14, 'sawtooth', 0.065);
     setTimeout(() => playTone(360, 150, 0.12, 'square', 0.05), 80);
   }
+  function sfxEnemyThrow() {
+    playTone(460, 740, 0.11, 'sine', 0.055);
+  }
   let noiseBuffer = null;
   function getNoiseBuffer(ac) {
     if (noiseBuffer) return noiseBuffer;
@@ -1131,6 +1134,7 @@
   // Игровые сущности
   let zombies = [];
   let needles = [];
+  let enemyProjectiles = [];
   let coins = [];
   let stolenFx = [];
   let floatingTexts = [];
@@ -1396,6 +1400,7 @@
 
     zombies = [];
     needles = [];
+    enemyProjectiles = [];
     rockets = [];
     explosions = [];
     stolenFx = [];
@@ -1463,6 +1468,7 @@
 
     zombies = [];
     needles = [];
+    enemyProjectiles = [];
     rockets = [];
     explosions = [];
     stolenFx = [];
@@ -1558,7 +1564,7 @@
     }
   }
 
-  // ===== Спавн зомби (3 уникальных типа со способностями) =====
+  // ===== Спавн зомби (4 уникальных типа со способностями) =====
   const ZOMBIE_TYPES = [
     {
       type: 'doctor',
@@ -1570,7 +1576,8 @@
       scaleMult: 1.0,
       aspectRatio: 0.67,
       knockbackResist: 0,
-      weight: 38,
+      isRanged: false,
+      weight: 30,
       badgeColor: '#6ee7b7',
     },
     {
@@ -1583,7 +1590,8 @@
       scaleMult: 1.24,     // Заметно крупнее и шире обычных зомби!
       aspectRatio: 0.92,
       knockbackResist: 0.55, // Тяжёлая — отталкивается слабее!
-      weight: 32,
+      isRanged: false,
+      weight: 26,
       badgeColor: '#93c5fd',
     },
     {
@@ -1596,8 +1604,23 @@
       scaleMult: 1.0,
       aspectRatio: 0.64,
       knockbackResist: 0,
-      weight: 30,
+      isRanged: false,
+      weight: 22,
       badgeColor: '#fcd34d',
+    },
+    {
+      type: 'diva',
+      name: 'НЕ шалава 💄',
+      hpMult: 0.72,        // Небольшое HP — стеклянная пушка, нужно быстро снести!
+      speedMult: 1.08,
+      rewardMult: 1.35,
+      dmgMult: 0.85,       // Балансный дальний урон с центра поля
+      scaleMult: 1.0,
+      aspectRatio: 0.58,
+      knockbackResist: 0,
+      isRanged: true,
+      weight: 22,
+      badgeColor: '#f472b6',
     },
   ];
 
@@ -1668,6 +1691,8 @@
       scaleMult: zt.scaleMult || 1.0,
       aspectRatio: zt.aspectRatio || 0.65,
       knockbackResist: zt.knockbackResist || 0,
+      isRanged: !!zt.isRanged,
+      rangedStopRatio: 0.50 + Math.random() * 0.11, // останавливается у центра поля боя!
       x: viewW + width + extraOffset + Math.random() * 90,
       y: bestY,
       width,
@@ -2375,12 +2400,15 @@
         }
       }
 
-      const stopX = grannyEdgeX + (z.width || z.size) * 0.45;
+      const meleeStopX = grannyEdgeX + (z.width || z.size) * 0.45;
+      const stopX = z.isRanged
+        ? Math.max(meleeStopX + 110, viewW * (z.rangedStopRatio || 0.55))
+        : meleeStopX;
 
       if (z.x > stopX) {
         z.isAttacking = false;
         z.x = Math.max(stopX, z.x - z.speed * slowMult * dt);
-        if (z.x < grannyEdgeX + 160) {
+        if (!z.isRanged && z.x < grannyEdgeX + 160) {
           const targetCenterY = (granny.y + granny.height * 0.44) - (z.height || z.size) * 0.44;
           const dy = targetCenterY - z.y;
           z.y += Math.sign(dy) * Math.min(Math.abs(dy), 26 * slowMult * dt);
@@ -2389,10 +2417,30 @@
         z.isAttacking = true;
         z.attackCooldown -= dt * slowMult;
         if (z.attackCooldown <= 0) {
-          z.attackCooldown = 1.05;
-          z.lunge = 18;
-          damageGranny(z.damage, z);
-          if (isGameOver) return;
+          if (z.isRanged) {
+            // Дальняя атака «НЕ шалава» с центра поля — кидает бюстгальтер по дуге в бабку!
+            z.attackCooldown = 1.95;
+            z.lunge = 14;
+            sfxEnemyThrow();
+            enemyProjectiles.push({
+              kind: 'bra',
+              startX: z.x - (z.width || 60) * 0.3,
+              startY: z.y - (z.height || 100) * 0.12,
+              x: z.x - (z.width || 60) * 0.3,
+              y: z.y - (z.height || 100) * 0.12,
+              targetX: granny.x,
+              targetY: granny.y - granny.height * 0.08,
+              progress: 0,
+              duration: 0.92,
+              spin: 0,
+              damage: z.damage,
+            });
+          } else {
+            z.attackCooldown = 1.05;
+            z.lunge = 18;
+            damageGranny(z.damage, z);
+            if (isGameOver) return;
+          }
         }
       }
 
@@ -2400,6 +2448,35 @@
       if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
       if (z.shake > 0) z.shake = Math.max(0, z.shake - 45 * dt);
       z.bobOffset += dt * (z.isAttacking ? 7.5 : 4.2) * slowMult;
+    }
+
+    // Полёт дальних снарядов зомби (летящий бюстгальтер «НЕ шалавы» в бабку!)
+    for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+      const ep = enemyProjectiles[i];
+      ep.progress += dt / ep.duration;
+      ep.spin += dt * 11;
+      const t = Math.min(1, ep.progress);
+      ep.x = ep.startX + (ep.targetX - ep.startX) * t;
+      ep.y = ep.startY + (ep.targetY - ep.startY) * t - Math.sin(t * Math.PI) * 95;
+
+      if (Math.random() < 0.45) {
+        particles.push({
+          x: ep.x,
+          y: ep.y,
+          vx: (Math.random() - 0.5) * 28,
+          vy: (Math.random() - 0.5) * 28,
+          size: 4,
+          color: '#f472b6',
+          life: 0.25,
+          maxLife: 0.25,
+        });
+      }
+
+      if (ep.progress >= 1) {
+        enemyProjectiles.splice(i, 1);
+        damageGranny(ep.damage, null);
+        if (isGameOver) return;
+      }
     }
 
     // Анимация украденных монет, летящих в чемодан Мошенника
@@ -3316,6 +3393,59 @@
     }
   }
 
+  function drawEnemyProjectiles() {
+    for (const ep of enemyProjectiles) {
+      ctx.save();
+      ctx.translate(ep.x, ep.y);
+      ctx.rotate(ep.spin);
+
+      // Стилизованный мультяшный розовый бюстгальтер с кружевными бретельками
+      // Бретельки
+      ctx.strokeStyle = '#be185d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-11, -3);
+      ctx.quadraticCurveTo(-18, -14, -6, -15);
+      ctx.moveTo(11, -3);
+      ctx.quadraticCurveTo(18, -14, 6, -15);
+      // Лямки по бокам
+      ctx.moveTo(-16, 4);
+      ctx.lineTo(-24, 2);
+      ctx.moveTo(16, 4);
+      ctx.lineTo(24, 2);
+      ctx.stroke();
+
+      // Две чашечки
+      ctx.fillStyle = '#f472b6';
+      ctx.strokeStyle = '#500724';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(-8, 2, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(8, 2, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Леопардовые пятнышки + бантик по центру
+      ctx.fillStyle = '#9d174d';
+      ctx.beginPath();
+      ctx.arc(-10, 1, 2, 0, Math.PI * 2);
+      ctx.arc(-6, 4, 1.8, 0, Math.PI * 2);
+      ctx.arc(7, 0, 2, 0, Math.PI * 2);
+      ctx.arc(10, 4, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(0, 2, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     if (screenShake > 0) {
@@ -3326,6 +3456,7 @@
     drawZombies();
     drawCoins();
     drawNeedles();
+    drawEnemyProjectiles();
     drawRocketsAndExplosions();
     drawParticles();
     drawFloatingTexts();
@@ -3453,6 +3584,7 @@
     currentUser = null;
     zombies = [];
     needles = [];
+    enemyProjectiles = [];
     coins = [];
     floatingTexts = [];
     particles = [];
@@ -3505,6 +3637,7 @@
 
     zombies = [];
     needles = [];
+    enemyProjectiles = [];
     coins = [];
     floatingTexts = [];
     particles = [];
