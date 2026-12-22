@@ -4,6 +4,18 @@
     return (window.GAME_ICONS && window.GAME_ICONS[name]) || '';
   }
 
+  // Компактное форматирование больших чисел (4 382 -> 14.5K -> 1.85M -> 2.4B)
+  function formatNum(val) {
+    const n = Number(val) || 0;
+    const abs = Math.abs(n);
+    const sign = n < 0 ? '-' : '';
+    if (abs < 10000) return sign + Math.round(abs).toLocaleString('ru-RU');
+    if (abs < 1e6) return sign + (abs / 1e3).toFixed(abs >= 1e5 ? 0 : 1).replace(/\.0$/, '') + 'K';
+    if (abs < 1e9) return sign + (abs / 1e6).toFixed(abs >= 1e8 ? 1 : 2).replace(/\.?0+$/, '') + 'M';
+    if (abs < 1e12) return sign + (abs / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+    return sign + (abs / 1e12).toFixed(2).replace(/\.?0+$/, '') + 'T';
+  }
+
   function hydrateStaticIcons() {
     document.querySelectorAll('[data-ico]').forEach((el) => {
       const key = el.getAttribute('data-ico');
@@ -416,69 +428,75 @@
   let clickTimestamps = [];
   let autoShootTimer = 0;
 
-  // ===== Балансные улучшения в Лавке Бабки =====
+  // ===== Переработанный баланс улучшений в Лавке Бабки =====
   const UPGRADE_DEFS = [
     {
       id: 'sharp_needles',
       iconKey: 'needles',
       title: 'Заточенные спицы',
-      baseCost: 15,
-      growth: 1.48,
-      maxLevel: 50,
+      baseCost: 35,
+      growth: 1.35,
+      linearCost: 25,
+      maxLevel: 120,
       describe: (lvl) =>
-        `+2 к базовому урону каждого клика (сейчас базовый урон: ${1 + lvl * 2})`,
+        `Урон клика: ${formatNum(getClickDamageForLevel(lvl))} -> ${formatNum(getClickDamageForLevel(lvl + 1))}`,
     },
     {
       id: 'auto_yarn',
       iconKey: 'yarn',
       title: 'Клубок авто-стрельбы',
-      baseCost: 40,
-      growth: 1.55,
-      maxLevel: 25,
+      baseCost: 80,
+      growth: 1.37,
+      linearCost: 45,
+      maxLevel: 80,
       describe: (lvl) =>
         lvl === 0
           ? 'Бабка сама запускает спицы в ближайшего зомби каждую секунду'
-          : `Авто-спицы: ${getAutoFireRate(lvl).toFixed(1)} выстр./сек по ${getAutoNeedleDamage(lvl)} урона`,
+          : `Авто-спицы: ${getAutoFireRate(lvl).toFixed(1)}/с по ${formatNum(getAutoNeedleDamage(lvl))} урона`,
     },
     {
       id: 'hot_tea',
       iconKey: 'tea',
       title: 'Горячий чай с малиной',
-      baseCost: 55,
-      growth: 1.65,
-      maxLevel: 8,
+      baseCost: 90,
+      growth: 1.48,
+      linearCost: 0,
+      maxLevel: 15,
       describe: (lvl) =>
-        `Ярость растёт быстрее и держится дольше, макс. комбо: x${(4 + lvl * 0.5).toFixed(1)} -> x${(4 + (lvl + 1) * 0.5).toFixed(1)}`,
+        `Ярость растёт быстрее и держится дольше, макс. комбо: x${(3.5 + lvl * 0.5).toFixed(1)} -> x${(3.5 + (lvl + 1) * 0.5).toFixed(1)}`,
     },
     {
       id: 'heavy_needles',
       iconKey: 'slipper',
       title: 'Тяжёлые спицы',
-      baseCost: 45,
-      growth: 1.6,
-      maxLevel: 10,
+      baseCost: 75,
+      growth: 1.42,
+      linearCost: 0,
+      maxLevel: 15,
       describe: (lvl) =>
-        `Отталкивает зомби сильнее при попадании (+${lvl * 4} -> +${(lvl + 1) * 4} отброс)`,
+        `Отброс +${(lvl + 1) * 4} и шанс супер-крита x2.2: ${lvl * 4}% -> ${(lvl + 1) * 4}%`,
     },
     {
       id: 'piggy_bank',
       iconKey: 'piggy',
       title: 'Бабушкина копилка',
-      baseCost: 65,
-      growth: 1.65,
-      maxLevel: 10,
+      baseCost: 120,
+      growth: 1.55,
+      linearCost: 0,
+      maxLevel: 15,
       describe: (lvl) =>
-        `+20% монет с каждого зомби (сейчас бонус: +${lvl * 20}%)`,
+        `+20% монет со всех зомби и боссов (сейчас бонус: +${lvl * 20}%)`,
     },
     {
       id: 'warm_shawl',
       iconKey: 'shawl',
       title: 'Тёплая шаль',
-      baseCost: 35,
-      growth: 1.52,
-      maxLevel: 12,
+      baseCost: 55,
+      growth: 1.35,
+      linearCost: 30,
+      maxLevel: 80,
       describe: (lvl) =>
-        `+25 к макс. HP бабки и сразу лечит +35 HP (сейчас макс. HP: ${100 + lvl * 25})`,
+        `Макс. HP: ${formatNum(getShawlMaxHp(lvl))} -> ${formatNum(getShawlMaxHp(lvl + 1))} (+35% лечение)`,
     },
   ];
 
@@ -487,21 +505,32 @@
   }
 
   function getUpgradeCost(def, lvl) {
-    return Math.round(def.baseCost * Math.pow(def.growth, lvl));
+    return Math.round(def.baseCost * Math.pow(def.growth, lvl) + lvl * (def.linearCost || 0));
+  }
+
+  function getClickDamageForLevel(lvl = getUpgradeLevel('sharp_needles')) {
+    return Math.max(3, Math.round((3 + lvl * 1.1) * Math.pow(1.245, lvl)));
+  }
+
+  function getShawlMaxHp(lvl = getUpgradeLevel('warm_shawl')) {
+    return Math.round(120 * Math.pow(1.18, lvl) + lvl * 40);
   }
 
   function getHealJamCost() {
-    return Math.round(20 + (state.wave - 1) * 5);
+    return Math.max(25, Math.round(calcZombieCoinReward() * 3.5));
   }
 
   function getAutoFireRate(lvl = getUpgradeLevel('auto_yarn')) {
     if (lvl <= 0) return 0;
-    return Math.min(7.5, 0.9 + (lvl - 1) * 0.42);
+    return Math.min(7.5, 1.0 + (lvl - 1) * 0.22);
   }
 
   function getAutoNeedleDamage(lvl = getUpgradeLevel('auto_yarn')) {
     if (lvl <= 0) return 0;
-    return Math.max(1, Math.round(lvl * 2 + state.clickDamage * 0.3));
+    return Math.max(
+      2,
+      Math.round((3 + lvl * 1.1) * Math.pow(1.23, Math.max(0, lvl - 1)) + state.clickDamage * 0.35)
+    );
   }
 
   function getCoinBonusMultiplier() {
@@ -512,13 +541,17 @@
     return getUpgradeLevel('heavy_needles') * 4;
   }
 
+  function getSuperCritChance() {
+    return Math.min(0.6, getUpgradeLevel('heavy_needles') * 0.04);
+  }
+
   function applyUpgradeStats(healFromShawl = false) {
-    state.clickDamage = 1 + getUpgradeLevel('sharp_needles') * 2;
+    state.clickDamage = getClickDamageForLevel();
     state.autoDamage = getAutoNeedleDamage();
-    const newMaxHp = 100 + getUpgradeLevel('warm_shawl') * 25;
+    const newMaxHp = getShawlMaxHp();
     granny.maxHp = newMaxHp;
     if (healFromShawl) {
-      granny.hp = Math.min(granny.maxHp, granny.hp + 35);
+      granny.hp = Math.min(granny.maxHp, granny.hp + Math.round(granny.maxHp * 0.35));
     } else if (granny.hp > granny.maxHp) {
       granny.hp = granny.maxHp;
     }
@@ -532,12 +565,13 @@
   // Бодрящий кофейный бафф команды от Татьяны из кофе + падающие ракеты Патриотки
   let coffeeBuffTimer = 0;
   let coffeeBuffSpeedMult = 1.0;
+  let coffeeBuffDmgMult = 1.0;
   let coffeeWaves = [];
   let rockets = [];
   let explosions = [];
   let scorchMarks = [];
 
-  // ===== Каталог уникальных бабок-помощниц (ставятся на любой из 4 слотов во дворе!) =====
+  // ===== Каталог уникальных бабок-помощниц (сильные, масштабируются до поздних волн!) =====
   const HERO_DEFS = [
     {
       id: 'hero_tatyana',
@@ -545,11 +579,11 @@
       kind: 'buffer',
       iconKey: 'coffee',
       name: 'Татьяна из кофе',
-      role: 'Бодрящий бафф команды',
+      role: 'Бафф урона + кофе-атака',
       color: '#c2410c',
-      baseCost: 120,
-      growth: 1.62,
-      maxLevel: 15,
+      baseCost: 150,
+      growth: 1.37,
+      maxLevel: 80,
       previewImg: '/assets/tatyana-idle.png',
       previewBuffImg: '/assets/tatyana-buff.png',
       voiceAudio: tatyanaDialogAudio,
@@ -557,7 +591,7 @@
         { time: 0, wavePose: false },
         { time: 7200, wavePose: true },
       ],
-      desc: 'Стоит с кружкой кофе (а внутри ещё одна Татьяна!). Периодически машет кружкой и бодрит всю команду — ускоряет перезарядку (КД) всех бабок и поддерживает ярость.',
+      desc: 'Машет кружкой и даёт всей команде огромный бонус к УРОНУ и скорости КД + лечит главную бабку! А мини-Татьяна из кружки сама поливает зомби горячим кофе и замедляет их.',
     },
     {
       id: 'hero_patriotka',
@@ -565,11 +599,11 @@
       kind: 'artillery',
       iconKey: 'rocket',
       name: 'Патриотка',
-      role: 'Ракетный удар по площади',
+      role: 'Ядерный AOE-залп + поджог',
       color: '#b91c1c',
-      baseCost: 180,
-      growth: 1.62,
-      maxLevel: 15,
+      baseCost: 220,
+      growth: 1.37,
+      maxLevel: 80,
       previewImg: '/assets/patriotka-idle.png',
       previewBuffImg: '/assets/patriotka-ult.png',
       voiceAudio: patriotkaDialogAudio,
@@ -577,7 +611,7 @@
         { time: 0, wavePose: false },
         { time: 6500, wavePose: true },
       ],
-      desc: 'Пассивно вызывает с неба огромные ракеты, которые взрываются и наносят сокрушительный урон по площади (AOE) всем зомби рядом.',
+      desc: 'Обрушивает с неба гигантские ракеты по всей толпе: сносит огромный урон + процент от макс. HP врагов и поджигает выживших зомби!',
     },
   ];
 
@@ -593,6 +627,7 @@
     padW: 72,
     padH: 26,
     cooldown: 0.6 + idx * 0.25,
+    subCooldown: 1.2 + idx * 0.2,
     maxCooldown: 1.0,
     recoil: 0,
     buffAnimTimer: 0,
@@ -676,39 +711,65 @@
     return Math.min(5.0, def.baseRate + (lvl - 1) * def.ratePerLvl);
   }
 
-  // Балансные параметры баффа Татьяны из кофе
+  // Переработанные сильные параметры Татьяны из кофе (бафф УРОНА + КД + лечение + кофе-выстрел!)
   function getTatyanaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(6.0, 9.5 - (safeLvl - 1) * 0.25);           // 9.5с → 6.0с
-    const duration = Math.min(5.8, 3.8 + (safeLvl - 1) * 0.14);     // 3.8с → 5.8с
-    const speedBonusPct = Math.min(84, 28 + (safeLvl - 1) * 4);     // +28% → +84% ускорение КД
-    return { cd, duration, speedBonusPct, speedMult: 1 + speedBonusPct / 100 };
+    const cd = Math.max(5.8, 9.0 - (safeLvl - 1) * 0.14);
+    const duration = Math.min(7.8, 4.8 + (safeLvl - 1) * 0.12);
+    const speedBonusPct = Math.min(125, 35 + (safeLvl - 1) * 4);
+    const dmgBonusPct = Math.min(155, 35 + (safeLvl - 1) * 5);
+    const healPct = Math.min(15, 6 + Math.floor((safeLvl - 1) / 3));
+    const boltCd = Math.max(1.05, 1.95 - (safeLvl - 1) * 0.04);
+    const boltDmg = Math.round(
+      (14 + safeLvl * 7) * Math.pow(1.24, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (1.6 + safeLvl * 0.1)
+    );
+    return {
+      cd,
+      duration,
+      speedBonusPct,
+      speedMult: 1 + speedBonusPct / 100,
+      dmgBonusPct,
+      dmgMult: 1 + dmgBonusPct / 100,
+      healPct,
+      boltCd,
+      boltDmg,
+    };
   }
 
-  // Балансные параметры ракетного удара Патриотки (гигантские AOE-ракеты размером с бабку, КД ~17с!)
+  // Переработанные мощные параметры ракетного удара Патриотки (гигантские AOE-ракеты + %HP + поджог, КД ~17с!)
   function getPatriotkaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(11.5, 17.0 - (safeLvl - 1) * 0.4);          // 17.0с → 11.5с
-    const count = Math.min(4, 2 + Math.floor((safeLvl - 1) / 5));   // 2 → 4 гигантские ракеты
-    const dmg = Math.round(32 + (safeLvl - 1) * 16 + state.clickDamage * 1.5);
-    const radius = Math.min(240, 175 + (safeLvl - 1) * 5);
-    return { cd, count, dmg, radius };
+    const cd = Math.max(11.5, 17.0 - (safeLvl - 1) * 0.25);
+    const count = Math.min(5, 2 + Math.floor((safeLvl - 1) / 6));
+    const dmg = Math.round(
+      (45 + safeLvl * 22) * Math.pow(1.25, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (5.5 + safeLvl * 0.35)
+    );
+    const hpPct = Math.min(0.34, 0.16 + (safeLvl - 1) * 0.008);
+    const radius = Math.min(255, 185 + (safeLvl - 1) * 3);
+    return { cd, count, dmg, hpPct, radius };
   }
 
   function getTotalPassiveDps() {
-    let dps = getAutoFireRate() * getAutoNeedleDamage();
+    const dmgMult = coffeeBuffTimer > 0 ? coffeeBuffDmgMult : 1;
+    const spdMult = coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1;
+    let dps = getAutoFireRate() * getAutoNeedleDamage() * dmgMult * spdMult;
     for (let i = 0; i < SLOT_COUNT; i++) {
       const def = getSlotHero(i);
       if (!def) continue;
       const lvl = getHeroLevel(def.id);
-      if (def.kind === 'attacker') {
-        dps += getHeroRate(def, lvl) * getHeroDamage(def, lvl);
+      if (def.kind === 'buffer') {
+        const st = getTatyanaStats(lvl);
+        dps += (st.boltDmg * dmgMult) / st.boltCd;
       } else if (def.kind === 'artillery') {
         const ps = getPatriotkaStats(lvl);
-        dps += (ps.count * ps.dmg) / ps.cd;
+        dps += ((ps.count * ps.dmg * dmgMult * 1.45) / ps.cd) * spdMult;
+      } else if (def.kind === 'attacker') {
+        dps += getHeroRate(def, lvl) * getHeroDamage(def, lvl) * dmgMult * spdMult;
       }
     }
-    return dps * (coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1);
+    return dps;
   }
 
   // ===== Проигрывание голоса и синхронных реплик в окне карточки =====
@@ -884,7 +945,7 @@
         ? `<img src="${def.previewImg}" alt="${def.name}" />`
         : ico(def.iconKey || 'squad');
 
-      let tagHtml = `${getHeroCost(def, 0)} <i style="width:12px;height:12px;display:inline-flex">${ico('coin')}</i>`;
+      let tagHtml = `${formatNum(getHeroCost(def, 0))} <i style="width:12px;height:12px;display:inline-flex">${ico('coin')}</i>`;
       let tagCls = '';
       if (isHere) {
         tagHtml = `Тут • Ур.${lvl}`;
@@ -929,22 +990,23 @@
     if (def.kind === 'buffer') {
       const st = getTatyanaStats(Math.max(1, lvl));
       statsChipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Урон +${st.dmgBonusPct}%</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('coffee')}</span> КД +${st.speedBonusPct}%</span>
-        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> ${st.duration.toFixed(1)}с</span>
-        <span class="slot-stat-chip"><span class="inline-ico">${ico('rotate')}</span> Раз в ${st.cd.toFixed(1)}с</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('bolt')}</span> Кофе ${formatNum(st.boltDmg)}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('heart')}</span> +${st.healPct}% HP</span>
       `;
     } else if (def.kind === 'artillery') {
       const ps = getPatriotkaStats(Math.max(1, lvl));
       statsChipsHtml = `
         <span class="slot-stat-chip"><span class="inline-ico">${ico('rocket')}</span> ${ps.count} ракет</span>
-        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> AOE ${ps.dmg}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> ${formatNum(ps.dmg)} + ${Math.round(ps.hpPct * 100)}% HP</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ps.cd.toFixed(1)}с</span>
       `;
     } else {
       const dmg = getHeroDamage(def, Math.max(1, lvl));
       const rate = getHeroRate(def, Math.max(1, lvl));
       statsChipsHtml = `
-        <span class="slot-stat-chip"><span class="inline-ico">${ico('needles')}</span> Урон ${dmg}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('needles')}</span> Урон ${formatNum(dmg)}</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('bolt')}</span> ${rate.toFixed(1)}/с</span>
       `;
     }
@@ -963,7 +1025,7 @@
         <div class="hero-ability-desc">${def.desc}</div>
         <div class="slot-summary-stats">
           ${statsChipsHtml}
-          <span class="slot-stat-chip"><span class="inline-ico">${ico('coin')}</span> ${state.coins.toLocaleString('ru-RU')}</span>
+          <span class="slot-stat-chip"><span class="inline-ico">${ico('coin')}</span> ${formatNum(state.coins)}</span>
         </div>
       </div>
     `;
@@ -983,7 +1045,7 @@
       const buyBtn = document.createElement('button');
       buyBtn.type = 'button';
       buyBtn.className = 'btn-buy slot-action-btn';
-      buyBtn.innerHTML = `Нанять на место #${slotIdx + 1} (${cost.toLocaleString('ru-RU')} <span class="inline-ico">${ico('coin')}</span>)`;
+      buyBtn.innerHTML = `Нанять на место #${slotIdx + 1} (${formatNum(cost)} <span class="inline-ico">${ico('coin')}</span>)`;
       buyBtn.disabled = state.coins < cost;
       buyBtn.addEventListener('click', () => buyOrUpgradeHero(def.id, slotIdx));
       actionsRow.appendChild(buyBtn);
@@ -1007,7 +1069,7 @@
         upgBtn.textContent = 'МАКС. УРОВЕНЬ';
         upgBtn.disabled = true;
       } else {
-        upgBtn.innerHTML = `Улучшить до ур. ${lvl + 1} (${cost.toLocaleString('ru-RU')} <span class="inline-ico">${ico('coin')}</span>)`;
+        upgBtn.innerHTML = `Улучшить до ур. ${lvl + 1} (${formatNum(cost)} <span class="inline-ico">${ico('coin')}</span>)`;
         upgBtn.disabled = state.coins < cost;
         upgBtn.addEventListener('click', () => buyOrUpgradeHero(def.id, isHere ? slotIdx : null));
       }
@@ -1100,10 +1162,16 @@
         const cost = getHeroCost(def, lvl);
         const extraDesc =
           def.kind === 'buffer'
-            ? `Ускоряет КД команды на +${getTatyanaStats(Math.max(1, lvl)).speedBonusPct}%`
+            ? (() => {
+                const st = getTatyanaStats(Math.max(1, lvl));
+                return `Урон +${st.dmgBonusPct}%, КД +${st.speedBonusPct}%, кофе-выстрел ${formatNum(st.boltDmg)}`;
+              })()
             : def.kind === 'artillery'
-              ? `${getPatriotkaStats(Math.max(1, lvl)).count} ракет по ${getPatriotkaStats(Math.max(1, lvl)).dmg} AOE урона`
-              : `${getHeroDamage(def, Math.max(1, lvl))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
+              ? (() => {
+                  const ps = getPatriotkaStats(Math.max(1, lvl));
+                  return `${ps.count} ракет по ${formatNum(ps.dmg)} + ${Math.round(ps.hpPct * 100)}% HP и поджог`;
+                })()
+              : `${formatNum(getHeroDamage(def, Math.max(1, lvl)))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
 
         const row = document.createElement('div');
         row.className = 'shop-item';
@@ -1115,7 +1183,7 @@
           <div class="shop-item-info">
             <div class="shop-item-head">
               <span class="shop-item-title">${def.name}</span>
-              <span class="shop-item-lvl">${placedIdx !== -1 ? `Место #${placedIdx + 1} • Ур.${lvl}` : lvl > 0 ? `Ур. ${lvl}` : `${cost} монет`}</span>
+              <span class="shop-item-lvl">${placedIdx !== -1 ? `Место #${placedIdx + 1} • Ур.${lvl}` : lvl > 0 ? `Ур. ${lvl}` : `${formatNum(cost)} монет`}</span>
             </div>
             <div class="shop-item-desc">${extraDesc}</div>
           </div>
@@ -1148,7 +1216,7 @@
       <div class="shop-item-info">
         <div class="shop-item-head">
           <span class="shop-item-title">Малиновое варенье</span>
-          <span class="shop-item-lvl">HP ${Math.ceil(granny.hp)}/${granny.maxHp}</span>
+          <span class="shop-item-lvl">HP ${formatNum(Math.ceil(granny.hp))}/${formatNum(granny.maxHp)}</span>
         </div>
         <div class="shop-item-desc">Мгновенно восстанавливает здоровье бабки до 100%</div>
       </div>
@@ -1158,7 +1226,7 @@
     healBtn.className = 'btn-buy';
     healBtn.innerHTML = isFullHp
       ? 'Полное HP'
-      : `${healCost} <span class="inline-ico">${ico('coin')}</span>`;
+      : `${formatNum(healCost)} <span class="inline-ico">${ico('coin')}</span>`;
     healBtn.disabled = isFullHp || state.coins < healCost;
     healBtn.addEventListener('click', buyHealJam);
     healRow.appendChild(healBtn);
@@ -1190,7 +1258,7 @@
         btn.textContent = 'МАКС.';
         btn.disabled = true;
       } else {
-        btn.innerHTML = `${cost.toLocaleString('ru-RU')} <span class="inline-ico">${ico('coin')}</span>`;
+        btn.innerHTML = `${formatNum(cost)} <span class="inline-ico">${ico('coin')}</span>`;
         btn.disabled = state.coins < cost;
         btn.addEventListener('click', () => buyUpgrade(def.id));
       }
@@ -1434,17 +1502,21 @@
 
   // ===== Расчёт комбо и урона =====
   function getComboMultiplier() {
-    const maxBonus = 3 + getUpgradeLevel('hot_tea') * 0.5;
+    const maxBonus = 2.5 + getUpgradeLevel('hot_tea') * 0.5;
     return 1 + (comboEnergy / 100) * maxBonus;
   }
 
+  function getTeamDamageMultiplier() {
+    return coffeeBuffTimer > 0 ? coffeeBuffDmgMult : 1.0;
+  }
+
   function getCurrentClickDamage() {
-    return Math.max(1, Math.round(state.clickDamage * getComboMultiplier()));
+    return Math.max(1, Math.round(state.clickDamage * getComboMultiplier() * getTeamDamageMultiplier()));
   }
 
   function updateHUD() {
     if (hudHp) {
-      hudHp.textContent = `${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`;
+      hudHp.textContent = `${formatNum(Math.max(0, Math.ceil(granny.hp)))} / ${formatNum(granny.maxHp)}`;
     }
     if (hpBarFill) {
       const pct = Math.max(0, Math.min(100, (granny.hp / Math.max(1, granny.maxHp)) * 100));
@@ -1454,13 +1526,15 @@
       statHpBox.classList.toggle('low-hp', granny.hp <= granny.maxHp * 0.3);
     }
 
-    hudCoins.textContent = state.coins.toLocaleString('ru-RU');
-    hudWave.textContent = String(state.wave);
-    hudKills.textContent = state.zombiesKilled.toLocaleString('ru-RU');
-    hudDamage.textContent = String(getCurrentClickDamage());
+    hudCoins.textContent = formatNum(state.coins);
+    const waveGoal = getZombiesPerWave(state.wave);
+    hudWave.textContent = `${state.wave} (${Math.min(waveKills, waveGoal)}/${waveGoal})`;
+    hudKills.textContent = formatNum(state.zombiesKilled);
+    hudDamage.textContent = formatNum(getCurrentClickDamage());
 
     const mult = getComboMultiplier();
-    comboLabel.textContent = `Ярость x${mult.toFixed(1)}`;
+    const buffTag = coffeeBuffTimer > 0 ? ` • Кофе +${Math.round((coffeeBuffDmgMult - 1) * 100)}%` : '';
+    comboLabel.textContent = `Ярость x${mult.toFixed(1)}${buffTag}`;
     comboFill.style.width = `${Math.min(100, Math.round(comboEnergy))}%`;
 
     if (shopBadge) {
@@ -1468,13 +1542,13 @@
     }
 
     if (!shopModal.classList.contains('hidden')) {
-      shopCoins.textContent = state.coins.toLocaleString('ru-RU');
-      shopClickDmg.textContent = String(state.clickDamage);
+      shopCoins.textContent = formatNum(state.coins);
+      shopClickDmg.textContent = formatNum(state.clickDamage);
       if (shopAutoDps) {
         const totalDps = getTotalPassiveDps();
-        shopAutoDps.textContent = totalDps > 0 ? `${Math.round(totalDps)}/с` : '0';
+        shopAutoDps.textContent = totalDps > 0 ? `${formatNum(Math.round(totalDps))}/с` : '0';
       }
-      shopClicks.textContent = state.zombiesKilled.toLocaleString('ru-RU');
+      shopClicks.textContent = formatNum(state.zombiesKilled);
     }
   }
 
@@ -1512,6 +1586,8 @@
     coffeeWaves = [];
     coffeeBuffTimer = 0;
     coffeeBuffSpeedMult = 1.0;
+    coffeeBuffDmgMult = 1.0;
+    bossSpawnedForWave = false;
     granny.attackTimer = 0;
     slotRuntime.forEach((rt) => {
       rt.buffAnimTimer = 0;
@@ -1555,8 +1631,8 @@
     flushSave(false);
 
     goWave.textContent = String(state.wave);
-    goCoins.textContent = state.coins.toLocaleString('ru-RU');
-    goKills.textContent = state.zombiesKilled.toLocaleString('ru-RU');
+    goCoins.textContent = formatNum(state.coins);
+    goKills.textContent = formatNum(state.zombiesKilled);
     gameoverModal.classList.remove('hidden');
   }
 
@@ -1570,6 +1646,11 @@
     granny.attackTimer = 0;
     screenDamageFlash = 0;
     comboEnergy = 0;
+    coffeeBuffTimer = 0;
+    coffeeBuffSpeedMult = 1.0;
+    coffeeBuffDmgMult = 1.0;
+    waveKills = 0;
+    bossSpawnedForWave = false;
 
     zombies = [];
     needles = [];
@@ -1602,7 +1683,7 @@
     floatingTexts.push({
       x: granny.x + (Math.random() - 0.5) * 30,
       y: granny.y - granny.height * 0.45,
-      text: `-${amount}`,
+      text: `-${formatNum(amount)}`,
       color: '#f87171',
       size: 20,
       vy: -65,
@@ -1634,7 +1715,7 @@
     if (attackerZombie && attackerZombie.type === 'scammer' && state.coins > 0) {
       const stealAmt = Math.min(
         state.coins,
-        Math.max(4, Math.round(state.coins * 0.08 + state.wave * 2))
+        Math.max(4, Math.round(state.coins * 0.06 + calcZombieCoinReward() * 0.6))
       );
       if (stealAmt > 0) {
         state.coins -= stealAmt;
@@ -1650,7 +1731,7 @@
         floatingTexts.push({
           x: attackerZombie.x,
           y: attackerZombie.y - attackerZombie.height * 0.56,
-          text: `УКРАЛ -${stealAmt}!`,
+          text: `УКРАЛ -${formatNum(stealAmt)}!`,
           color: '#fbbf24',
           size: 18,
           vy: -72,
@@ -1740,63 +1821,90 @@
     return ZOMBIE_TYPES[0];
   }
 
+  let waveKills = 0;
+  let bossSpawnedForWave = false;
+
+  function getZombiesPerWave(w = state.wave) {
+    return 8 + Math.min(22, Math.floor((Math.max(1, w) - 1) * 0.85));
+  }
+
   function getMaxZombiesOnScreen() {
-    if (state.wave >= 6) return 4;
-    if (state.wave >= 3) return 3;
+    if (state.wave >= 12) return 5;
+    if (state.wave >= 5) return 4;
+    if (state.wave >= 2) return 3;
     return 2;
   }
 
-  function calcZombieMaxHp() {
-    return Math.round(8 + (state.wave - 1) * 6 + Math.pow(state.wave - 1, 1.35) * 2);
+  function calcZombieMaxHp(w = state.wave) {
+    const safeW = Math.max(1, w);
+    const expW = Math.min(safeW - 1, 160);
+    const tail = 1 + Math.max(0, safeW - 161) * 0.16;
+    return Math.round(68 * (1 + (safeW - 1) * 0.25) * Math.pow(1.162, expW) * tail);
   }
 
-  function calcZombieCoinReward() {
-    return Math.max(2, Math.round(2 + state.wave * 1.4));
+  function calcZombieCoinReward(w = state.wave) {
+    const safeW = Math.max(1, w);
+    const expW = Math.min(safeW - 1, 160);
+    const tail = 1 + Math.max(0, safeW - 161) * 0.14;
+    return Math.max(5, Math.round(6 * (1 + (safeW - 1) * 0.16) * Math.pow(1.145, expW) * tail));
   }
 
-  function calcZombieAttackDamage() {
-    return Math.round(7 + (state.wave - 1) * 1.5);
+  function calcZombieAttackDamage(w = state.wave) {
+    const safeW = Math.max(1, w);
+    const expW = Math.min(safeW - 1, 140);
+    return Math.round(8 * (1 + (safeW - 1) * 0.12) * Math.pow(1.078, expW));
   }
 
-  function spawnZombie(extraOffset = 0) {
-    const zt = pickZombieType();
+  function spawnZombie(extraOffset = 0, isBoss = false) {
+    const zt = isBoss
+      ? ZOMBIE_TYPES[(Math.floor(state.wave / 5) - 1) % ZOMBIE_TYPES.length] || ZOMBIE_TYPES[1]
+      : pickZombieType();
 
     // Зомби идут строго ногами по кирпично-земляной дачной дорожке!
     const minFeetY = pathBounds.topY + 12;
     const maxFeetY = Math.max(minFeetY + 14, pathBounds.bottomY - 6);
-    let bestFeetY = minFeetY + Math.random() * (maxFeetY - minFeetY);
-    for (let tries = 0; tries < 6; tries++) {
-      const candidateFeetY = minFeetY + Math.random() * (maxFeetY - minFeetY);
-      const overlaps = zombies.some(
-        (z) => Math.abs((z.y + (z.height || z.size) * 0.44) - candidateFeetY) < 34
-      );
-      if (!overlaps) {
-        bestFeetY = candidateFeetY;
-        break;
+    let bestFeetY = isBoss
+      ? minFeetY + (maxFeetY - minFeetY) * 0.55
+      : minFeetY + Math.random() * (maxFeetY - minFeetY);
+    if (!isBoss) {
+      for (let tries = 0; tries < 6; tries++) {
+        const candidateFeetY = minFeetY + Math.random() * (maxFeetY - minFeetY);
+        const overlaps = zombies.some(
+          (z) => Math.abs((z.y + (z.height || z.size) * 0.44) - candidateFeetY) < 34
+        );
+        if (!overlaps) {
+          bestFeetY = candidateFeetY;
+          break;
+        }
       }
     }
 
-    // Рост зомби пропорционален бабке + масштаб типа (Контролёрша крупная!) + перспектива по дорожке
+    // Рост зомби пропорционален бабке + масштаб типа (Контролёрша и Боссы крупнее!) + перспектива по дорожке
     const depthRatio = Math.max(
       0,
       Math.min(1, (bestFeetY - pathBounds.topY) / Math.max(1, pathBounds.bottomY - pathBounds.topY))
     );
     const persp = 0.86 + depthRatio * 0.18;
-    const height = Math.round(granny.height * 0.92 * (zt.scaleMult || 1.0) * persp);
+    const bossScale = isBoss ? 1.24 : 1.0;
+    const height = Math.round(granny.height * 0.92 * (zt.scaleMult || 1.0) * bossScale * persp);
     const width = Math.round(height * (zt.aspectRatio || 0.65));
     const bestY = bestFeetY - height * 0.44;
 
-    const maxHp = Math.max(4, Math.round(calcZombieMaxHp() * zt.hpMult));
-    const baseSpeed = 42 + Math.min(34, (state.wave - 1) * 3.2) + Math.random() * 14;
+    const maxHp = Math.max(
+      12,
+      Math.round(calcZombieMaxHp() * zt.hpMult * (isBoss ? 3.5 : 1.0))
+    );
+    const baseSpeed = (40 + Math.min(28, (state.wave - 1) * 1.4) + Math.random() * 12) * (isBoss ? 0.78 : 1.0);
 
     zombies.push({
       id: nextZombieId++,
       type: zt.type,
-      name: zt.name,
-      badgeColor: zt.badgeColor,
-      scaleMult: zt.scaleMult || 1.0,
+      isBoss,
+      name: isBoss ? `БОСС ${zt.name}` : zt.name,
+      badgeColor: isBoss ? '#fde047' : zt.badgeColor,
+      scaleMult: (zt.scaleMult || 1.0) * bossScale,
       aspectRatio: zt.aspectRatio || 0.65,
-      knockbackResist: zt.knockbackResist || 0,
+      knockbackResist: isBoss ? 0.78 : (zt.knockbackResist || 0),
       isRanged: !!zt.isRanged,
       rangedStopRatio: 0.50 + Math.random() * 0.11, // останавливается у центра поля боя!
       x: viewW + width + extraOffset + Math.random() * 90,
@@ -1806,28 +1914,56 @@
       size: width,
       hp: maxHp,
       maxHp,
-      reward: Math.max(2, Math.round(calcZombieCoinReward() * zt.rewardMult)),
-      damage: Math.max(4, Math.round(calcZombieAttackDamage() * zt.dmgMult)),
+      reward: Math.max(5, Math.round(calcZombieCoinReward() * zt.rewardMult * (isBoss ? 5.5 : 1.0))),
+      damage: Math.max(5, Math.round(calcZombieAttackDamage() * zt.dmgMult * (isBoss ? 1.45 : 1.0))),
       speed: baseSpeed * zt.speedMult,
       attackCooldown: 0.45,
-      healCooldown: 1.35,   // для Зомби-Врача (пассивное самолечение)
+      healCooldown: 1.5,    // для Зомби-Врача (пассивное самолечение)
       healFlash: 0,
       stolenCoins: 0,       // для Зомби-Мошенника (украденное золото)
-      slowTimer: 0,         // замедление от Бабки-Огородницы
+      slowTimer: 0,         // замедление от кофе Татьяны
+      burnTimer: 0,         // поджог от ракет Патриотки
+      burnTickTimer: 0,
+      burnDps: 0,
       lunge: 0,
       isAttacking: false,
       hitFlash: 0,
       shake: 0,
       bobOffset: Math.random() * Math.PI * 2,
+      walkPhase: Math.random() * Math.PI * 2,
+      prevSinWalk: 0,
+      walkBlend: 1.0,
     });
+
+    if (isBoss) {
+      floatingTexts.push({
+        x: viewW * 0.52,
+        y: viewH * 0.28,
+        text: `БОСС ВОЛНЫ ${state.wave}!`,
+        color: '#fde047',
+        size: 28,
+        vy: -24,
+        life: 1.8,
+        maxLife: 1.8,
+      });
+    }
   }
 
   function ensureZombies() {
     if (wavesStopped) return;
-    const needed = getMaxZombiesOnScreen();
+    const waveGoal = getZombiesPerWave(state.wave);
+    const isBossWave = state.wave % 5 === 0;
+    const remainingToSpawn = Math.max(0, waveGoal - waveKills - zombies.length);
+    const needed = Math.min(getMaxZombiesOnScreen(), zombies.length + remainingToSpawn);
+
     let offset = 0;
     while (zombies.length < needed) {
-      spawnZombie(offset);
+      const willBeLastOfWave = waveKills + zombies.length + 1 >= waveGoal;
+      const shouldSpawnBoss = isBossWave && !bossSpawnedForWave && willBeLastOfWave;
+      if (shouldSpawnBoss) {
+        bossSpawnedForWave = true;
+      }
+      spawnZombie(offset, shouldSpawnBoss);
       offset += 110;
     }
   }
@@ -1908,7 +2044,8 @@
       return;
     }
 
-    const damage = getCurrentClickDamage();
+    const isSuperCrit = Math.random() < getSuperCritChance();
+    const damage = Math.round(getCurrentClickDamage() * (isSuperCrit ? 2.2 : 1.0));
     const startX = granny.x + granny.width * 0.28;
     const startY = granny.y - granny.height * 0.08 + (Math.random() - 0.5) * 14;
 
@@ -1933,7 +2070,7 @@
       lockedTargetId: exactTarget ? exactTarget.id : null,
       damage,
       tipColor,
-      crit: getComboMultiplier() >= 2.2,
+      crit: isSuperCrit || getComboMultiplier() >= 2.2,
     });
 
     sfxShoot();
@@ -1963,9 +2100,9 @@
       vy: (dy / dist) * speed,
       angle: Math.atan2(dy, dx),
       targetId: closest.id,
-      damage: getAutoNeedleDamage(),
+      damage: Math.round(getAutoNeedleDamage() * getTeamDamageMultiplier()),
       tipColor: '#facc15',
-      crit: false,
+      crit: coffeeBuffTimer > 0,
       isAuto: true,
     });
 
@@ -1976,6 +2113,40 @@
     }
     granny.recoil = Math.max(granny.recoil, 4);
     granny.shootFlash = Math.max(granny.shootFlash, 0.05);
+  }
+
+  // Пассивная атака мини-Татьяны из кружки: плескает кипящим кофе в ближайшего зомби и замедляет его!
+  function fireTatyanaCoffeeBolt(rt, lvl) {
+    if (zombies.length === 0) return;
+    let target = zombies[0];
+    for (const z of zombies) {
+      if (z.x < target.x) target = z;
+    }
+    const st = getTatyanaStats(lvl);
+    const startX = rt.x + rt.width * 0.26;
+    const startY = rt.y - rt.height * 0.16;
+    const dx = target.x - startX;
+    const dy = target.y - startY;
+    const dist = Math.hypot(dx, dy) || 1;
+    const speed = 880;
+
+    needles.push({
+      x: startX,
+      y: startY,
+      vx: (dx / dist) * speed,
+      vy: (dy / dist) * speed,
+      angle: Math.atan2(dy, dx),
+      spin: 0,
+      targetId: target.id,
+      damage: Math.round(st.boltDmg * getTeamDamageMultiplier()),
+      tipColor: '#b45309',
+      crit: true,
+      isAuto: true,
+      projectile: 'coffee',
+      extraKnockback: 6,
+      slowSec: 1.6,
+    });
+    rt.recoil = 5;
   }
 
   function pickAllyTarget(priority) {
@@ -2058,8 +2229,8 @@
     floatingTexts.push({
       x: zombie.x + (Math.random() - 0.5) * 28,
       y: zombie.y - zombie.size / 2 - 8,
-      text: isCrit ? `-${damage}!` : `-${damage}`,
-      color: isCrit ? '#fbbf24' : '#ffffff',
+      text: isCrit ? `-${formatNum(damage)}!` : `-${formatNum(damage)}`,
+      color: projOpts && projOpts.isBurn ? '#fb923c' : isCrit ? '#fbbf24' : '#ffffff',
       size: isCrit ? 22 : 17,
       vy: -75,
       life: 0.75,
@@ -2083,7 +2254,7 @@
 
     if (zombie.hp <= 0) {
       killZombie(zombie);
-    } else {
+    } else if (!projOpts || !projOpts.silent) {
       sfxHit();
     }
   }
@@ -2093,31 +2264,40 @@
     if (idx !== -1) zombies.splice(idx, 1);
 
     state.zombiesKilled += 1;
-    const newWave = Math.floor(state.zombiesKilled / 5) + 1;
-    if (newWave > state.wave) {
-      state.wave = newWave;
-      // Небольшое восстановление HP бабки за новую волну
-      granny.hp = Math.min(granny.maxHp, granny.hp + 15);
+    waveKills += 1;
+    const waveGoal = getZombiesPerWave(state.wave);
+    if (waveKills >= waveGoal && zombies.length === 0) {
+      const clearBonus = Math.round(calcZombieCoinReward(state.wave) * 3 * getCoinBonusMultiplier());
+      state.coins += clearBonus;
+      state.totalCoinsEarned += clearBonus;
+      state.wave += 1;
+      waveKills = 0;
+      bossSpawnedForWave = false;
+      const healWave = Math.max(15, Math.round(granny.maxHp * 0.18));
+      granny.hp = Math.min(granny.maxHp, granny.hp + healWave);
       floatingTexts.push({
         x: viewW / 2,
-        y: viewH * 0.28,
-        text: `ВОЛНА ${state.wave}! (+15 HP)`,
-        color: '#60a5fa',
-        size: 26,
-        vy: -35,
-        life: 1.4,
-        maxLife: 1.4,
+        y: viewH * 0.26,
+        text: `ВОЛНА ${state.wave}! +${formatNum(clearBonus)} монет`,
+        color: '#fde047',
+        size: 25,
+        vy: -32,
+        life: 1.65,
+        maxLife: 1.65,
       });
     }
 
     // Зелёные брызги / искры при победе над зомби
     const deathColors =
-      zombie.type === 'scammer'
-        ? ['#fbbf24', '#4ade80', '#3f6212']
-        : ['#84cc16', '#4d7c0f', '#a3e635'];
-    for (let i = 0; i < 14; i++) {
+      zombie.isBoss
+        ? ['#fde047', '#f97316', '#ef4444']
+        : zombie.type === 'scammer'
+          ? ['#fbbf24', '#4ade80', '#3f6212']
+          : ['#84cc16', '#4d7c0f', '#a3e635'];
+    const burstCount = zombie.isBoss ? 28 : 14;
+    for (let i = 0; i < burstCount; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 80 + Math.random() * 210;
+      const spd = 80 + Math.random() * (zombie.isBoss ? 270 : 210);
       particles.push({
         x: zombie.x,
         y: zombie.y,
@@ -2130,14 +2310,14 @@
       });
     }
 
-    const baseReward = Math.max(2, Math.round(zombie.reward * getCoinBonusMultiplier()));
+    const baseReward = Math.max(5, Math.round(zombie.reward * getCoinBonusMultiplier()));
     // Мошенник при смерти возвращает ТОЛЬКО ПОЛОВИНУ (50%) украденного золота!
     const returnedStolen = zombie.stolenCoins > 0 ? Math.floor(zombie.stolenCoins / 2) : 0;
     if (zombie.stolenCoins > 0) {
       floatingTexts.push({
         x: zombie.x,
         y: zombie.y - (zombie.height || zombie.size) * 0.58,
-        text: `Возврат 50%: +${returnedStolen}`,
+        text: `Возврат 50%: +${formatNum(returnedStolen)}`,
         color: '#fde047',
         size: 17,
         vy: -55,
@@ -2147,7 +2327,7 @@
     }
 
     const totalReward = baseReward + returnedStolen;
-    const coinCount = Math.min(6, Math.max(2, Math.ceil(totalReward / 2)));
+    const coinCount = zombie.isBoss ? 10 : Math.min(6, Math.max(2, Math.ceil(totalReward / 4)));
     const basePerCoin = Math.floor(totalReward / coinCount);
     let remainder = totalReward - basePerCoin * coinCount;
 
@@ -2158,13 +2338,13 @@
       coins.push({
         x: zombie.x + (Math.random() - 0.5) * 24,
         y: zombie.y,
-        vx: (Math.random() - 0.5) * 180,
-        vy: -170 - Math.random() * 120,
+        vx: (Math.random() - 0.5) * (zombie.isBoss ? 250 : 180),
+        vy: -170 - Math.random() * (zombie.isBoss ? 160 : 120),
         groundY: zombie.y + (zombie.height || zombie.size) * 0.42 + (Math.random() - 0.5) * 16,
         value,
         age: 0,
         magnet: false,
-        radius: 13,
+        radius: zombie.isBoss ? 15 : 13,
       });
     }
 
@@ -2181,7 +2361,7 @@
     floatingTexts.push({
       x: coin.x,
       y: coin.y - 10,
-      text: `+${coin.value}`,
+      text: `+${formatNum(coin.value)}`,
       color: '#fde047',
       size: 16,
       vy: -55,
@@ -2198,7 +2378,13 @@
     const st = getTatyanaStats(lvl);
     coffeeBuffTimer = Math.max(coffeeBuffTimer, st.duration);
     coffeeBuffSpeedMult = Math.max(coffeeBuffSpeedMult, st.speedMult);
+    coffeeBuffDmgMult = Math.max(coffeeBuffDmgMult, st.dmgMult);
     rt.buffAnimTimer = 1.45;
+
+    // Бодрящий кофе сразу подлечивает главную бабку и заряжает Ярость!
+    const healAmt = Math.max(5, Math.round(granny.maxHp * (st.healPct / 100)));
+    granny.hp = Math.min(granny.maxHp, granny.hp + healAmt);
+    comboEnergy = Math.min(100, comboEnergy + 24);
 
     // Расходящаяся волна бодрящего аромата кофе по всему двору!
     coffeeWaves.push({
@@ -2212,13 +2398,24 @@
 
     floatingTexts.push({
       x: rt.x,
-      y: rt.y - rt.height * 0.56,
-      text: `Я ТАТЬЯНА! КД +${st.speedBonusPct}%`,
+      y: rt.y - rt.height * 0.58,
+      text: `Я ТАТЬЯНА! УРОН +${st.dmgBonusPct}%`,
       color: '#fde047',
       size: 17,
       vy: -52,
-      life: 1.3,
-      maxLife: 1.3,
+      life: 1.4,
+      maxLife: 1.4,
+    });
+
+    floatingTexts.push({
+      x: granny.x,
+      y: granny.y - granny.height * 0.56,
+      text: `+${formatNum(healAmt)} HP`,
+      color: '#4ade80',
+      size: 15,
+      vy: -44,
+      life: 1.0,
+      maxLife: 1.0,
     });
 
     // Золотые искорки кофе вокруг Татьяны
@@ -2271,6 +2468,7 @@
 
       const startY = -Math.max(180, granny.height * 0.95);
       const startX = targetX - 180 - Math.random() * 60;
+      const buffedDmg = Math.round(ps.dmg * getTeamDamageMultiplier());
       rockets.push({
         barrageId,
         startX,
@@ -2280,7 +2478,8 @@
         targetX,
         targetY,
         speed: 720 + Math.random() * 75,
-        damage: ps.dmg,
+        damage: buffedDmg,
+        hpPct: ps.hpPct,
         radius: ps.radius,
         delay: k * 0.42,
         whistlePlayed: false,
@@ -2353,7 +2552,14 @@
     for (const v of victims) {
       if (zombies.includes(v)) {
         dealtAny = true;
-        damageZombie(v, r.damage, true, true, { extraKnockback: 14 });
+        // Основной AOE-урон + процент от макс. HP врага (на боссах 50% эффективности)
+        const pctFactor = (r.hpPct || 0.16) * (v.isBoss ? 0.5 : 1.0);
+        const totalHit = Math.round(r.damage + v.maxHp * pctFactor);
+        // Выжившие после взрыва зомби получают поджог на 3 сек!
+        v.burnTimer = Math.max(v.burnTimer || 0, 3.0);
+        v.burnTickTimer = Math.min(v.burnTickTimer || 0.4, 0.4);
+        v.burnDps = Math.max(v.burnDps || 0, Math.round(r.damage * 0.14));
+        damageZombie(v, totalHit, true, true, { extraKnockback: 18 });
       }
     }
 
@@ -2398,6 +2604,7 @@
       coffeeBuffTimer = Math.max(0, coffeeBuffTimer - dt);
       if (coffeeBuffTimer <= 0) {
         coffeeBuffSpeedMult = 1.0;
+        coffeeBuffDmgMult = 1.0;
       }
     }
     const teamCdMult = coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1.0;
@@ -2454,6 +2661,12 @@
           rt.cooldown = st.cd;
           triggerTatyanaCoffeeBuff(rt, lvl);
         }
+        // Пассивный горячий кофе-выстрел от мини-Татьяны в кружке!
+        rt.subCooldown = (rt.subCooldown || 0) - dt * teamCdMult;
+        if (rt.subCooldown <= 0 && zombies.length > 0) {
+          rt.subCooldown = st.boltCd;
+          fireTatyanaCoffeeBolt(rt, lvl);
+        }
       } else if (def.kind === 'artillery') {
         const ps = getPatriotkaStats(lvl);
         rt.maxCooldown = ps.cd;
@@ -2492,26 +2705,52 @@
       }
     }
 
-    // Движение зомби прямо к бабке, способности и атака вплотную!
+    // Движение зомби прямо к бабке, способности, поджог, анимация шага и атака вплотную!
     const grannyEdgeX = granny.x + granny.width * 0.38;
-    for (const z of zombies) {
+    for (let zi = zombies.length - 1; zi >= 0; zi--) {
+      const z = zombies[zi];
       const slowMult = z.slowTimer > 0 ? 0.65 : 1.0;
       if (z.slowTimer > 0) z.slowTimer = Math.max(0, z.slowTimer - dt);
       if (z.healFlash > 0) z.healFlash = Math.max(0, z.healFlash - dt);
+
+      // Поджог от ракет Патриотки: наносит урон каждые 0.5с с искрами огня!
+      if (z.burnTimer > 0) {
+        z.burnTimer = Math.max(0, z.burnTimer - dt);
+        z.burnTickTimer = (z.burnTickTimer || 0) - dt;
+        if (Math.random() < dt * 8) {
+          particles.push({
+            x: z.x + (Math.random() - 0.5) * (z.width || 60) * 0.5,
+            y: z.y + (Math.random() - 0.5) * (z.height || 90) * 0.4,
+            vx: (Math.random() - 0.5) * 28,
+            vy: -55 - Math.random() * 55,
+            size: 5 + Math.random() * 5,
+            color: Math.random() < 0.5 ? '#f97316' : '#fde047',
+            life: 0.35,
+            maxLife: 0.35,
+            isPuff: true,
+          });
+        }
+        if (z.burnTickTimer <= 0) {
+          z.burnTickTimer = 0.5;
+          const burnHit = Math.max(2, Math.round(z.burnDps || 5));
+          damageZombie(z, burnHit, false, true, { isBurn: true, silent: true, extraKnockback: 0 });
+          if (!zombies.includes(z)) continue;
+        }
+      }
 
       // Особая сила Зомби-Врача: пассивно лечит сам себя!
       if (z.type === 'doctor' && z.hp > 0 && z.hp < z.maxHp) {
         z.healCooldown -= dt;
         if (z.healCooldown <= 0) {
-          z.healCooldown = 1.35;
-          const healAmt = Math.max(1, Math.round(z.maxHp * 0.065));
+          z.healCooldown = 1.5;
+          const healAmt = Math.max(1, Math.round(z.maxHp * (z.isBoss ? 0.03 : 0.055)));
           z.hp = Math.min(z.maxHp, z.hp + healAmt);
           z.healFlash = 0.28;
 
           floatingTexts.push({
             x: z.x + (Math.random() - 0.5) * 18,
             y: z.y - (z.height || z.size) * 0.48,
-            text: `+${healAmt} HP`,
+            text: `+${formatNum(healAmt)} HP`,
             color: '#4ade80',
             size: 15,
             vy: -48,
@@ -2541,16 +2780,44 @@
         ? Math.max(meleeStopX + minRangedGap, viewW * rangedRatio)
         : meleeStopX;
 
+      const rigMeta = (window.ZOMBIE_RIG_META && window.ZOMBIE_RIG_META[z.type]) || { stepRate: 0.115 };
       if (z.x > stopX) {
         z.isAttacking = false;
-        z.x = Math.max(stopX, z.x - z.speed * slowMult * dt);
+        const stepDist = z.speed * slowMult * dt;
+        z.x = Math.max(stopX, z.x - stepDist);
         if (!z.isRanged && z.x < grannyEdgeX + 160) {
           const targetCenterY = (granny.y + granny.height * 0.44) - (z.height || z.size) * 0.44;
           const dy = targetCenterY - z.y;
           z.y += Math.sign(dy) * Math.min(Math.abs(dy), 26 * slowMult * dt);
         }
+        // Плавная фаза шага прямо пропорционально пройденному пути + пыль из-под ног при каждом шаге!
+        z.walkBlend = Math.min(1, (z.walkBlend !== undefined ? z.walkBlend : 1) + dt * 5.5);
+        z.walkPhase = (z.walkPhase || 0) + stepDist * rigMeta.stepRate;
+        const curSin = Math.sin(z.walkPhase);
+        const prevSin = z.prevSinWalk || 0;
+        if ((prevSin <= 0 && curSin > 0) || (prevSin >= 0 && curSin < 0)) {
+          // Нога коснулась дорожки — вылетает маленькое облачко дачной пыли!
+          const dustCount = z.type === 'controller' || z.isBoss ? 3 : 2;
+          const footY = z.y + (z.height || z.size) * 0.45;
+          for (let d = 0; d < dustCount; d++) {
+            particles.push({
+              x: z.x + (curSin > 0 ? -8 : 10) + (Math.random() - 0.5) * 10,
+              y: footY,
+              vx: 16 + Math.random() * 26,
+              vy: -16 - Math.random() * 22,
+              size: z.type === 'controller' || z.isBoss ? 6 + Math.random() * 4 : 4 + Math.random() * 3,
+              color: '#c4a47c',
+              life: 0.36,
+              maxLife: 0.36,
+              isPuff: true,
+            });
+          }
+        }
+        z.prevSinWalk = curSin;
       } else {
         z.isAttacking = true;
+        // Когда зомби остановился для атаки — ноги плавно встают в боевую стойку!
+        z.walkBlend = Math.max(0, (z.walkBlend !== undefined ? z.walkBlend : 0) - dt * 6.5);
         z.attackCooldown -= dt * slowMult;
         if (z.attackCooldown <= 0) {
           if (z.isRanged) {
@@ -3143,7 +3410,7 @@
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(20, 10, 4, 0.88)';
-    const hpText = `${Math.max(0, Math.ceil(granny.hp))} / ${granny.maxHp}`;
+    const hpText = `${formatNum(Math.max(0, Math.ceil(granny.hp)))} / ${formatNum(granny.maxHp)}`;
     ctx.strokeText(hpText, gx, barY - 4);
     ctx.fillStyle = '#fff5dc';
     ctx.fillText(hpText, gx, barY - 4);
@@ -3155,16 +3422,39 @@
 
     for (const z of sorted) {
       const shakeX = z.shake > 0 ? (Math.random() - 0.5) * z.shake : 0;
-      const bobY = Math.abs(Math.sin(z.bobOffset)) * -6;
-      const walkTilt = Math.sin(z.bobOffset) * 0.045;
-      const attackTilt = z.lunge > 0 ? -0.14 : 0;
+      const walkBlend = z.walkBlend !== undefined ? z.walkBlend : 1;
+      const walkSin = Math.sin(z.walkPhase || 0) * walkBlend;
+      const walkCos = Math.cos(z.walkPhase || 0) * walkBlend;
+      const rigMeta = (window.ZOMBIE_RIG_META && window.ZOMBIE_RIG_META[z.type]) || {
+        pivL: [0.5, 0.66],
+        pivR: [0.62, 0.68],
+        strideAmp: 0.35,
+        liftPx: 0.024,
+        torsoTilt: 0.05,
+      };
+
+      const stepBounce = -Math.abs(walkCos) * (z.height || z.size) * 0.032 * walkBlend;
+      const attackTilt = z.lunge > 0 ? -0.15 : 0;
       const hitTilt = z.hitFlash > 0 ? 0.1 : 0;
 
       // Выпад влево в сторону бабки во время удара!
       const zx = z.x + shakeX - z.lunge;
-      const zy = z.y + bobY;
+      const zy = z.y + stepBounce;
       const zh = z.height || z.size;
       const zw = z.width || z.size;
+
+      // Золото-красная аура босса на дорожке!
+      if (z.isBoss) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(zx, z.y + zh * 0.45, zw * 0.58, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Подсветка цели под курсором мышки для точечного клика!
       if (z.id === hoveredZombieId) {
@@ -3178,32 +3468,70 @@
         ctx.restore();
       }
 
-      // Тень под ногами зомби
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      // Тень под ногами зомби (дышит в такт шагу!)
+      const shadowScale = 1 - Math.abs(walkCos) * 0.08 * walkBlend;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
       ctx.beginPath();
-      ctx.ellipse(zx, z.y + zh * 0.46, zw * 0.42, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(zx, z.y + zh * 0.46, zw * 0.43 * shadowScale, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const sprite = window.SPRITES.zombies && window.SPRITES.zombies[z.type];
+      const rig = window.SPRITES.zombieRigs && window.SPRITES.zombieRigs[z.type];
+      const hasRig = rig && rig.torso && rig.legL && rig.legR;
+      const fallbackSprite = window.SPRITES.zombies && window.SPRITES.zombies[z.type];
 
       ctx.save();
       ctx.translate(zx, zy);
-      ctx.rotate(walkTilt + attackTilt + hitTilt);
 
-      if (sprite) {
-        const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
+      // Фильтр состояния (удар, лечение врача, поджог Патриотки, кофейное замедление)
+      if (z.hitFlash > 0) {
+        ctx.filter = 'brightness(1.35) sepia(0.4) hue-rotate(-35deg) saturate(2.1)';
+      } else if (z.healFlash > 0) {
+        ctx.filter = 'brightness(1.22) saturate(1.4) drop-shadow(0 0 8px #4ade80)';
+      } else if (z.burnTimer > 0) {
+        ctx.filter = 'brightness(1.12) sepia(0.35) saturate(1.9) hue-rotate(-14deg)';
+      } else if (z.slowTimer > 0) {
+        ctx.filter = 'hue-rotate(155deg) saturate(1.25) brightness(1.06)';
+      }
+
+      if (hasRig) {
+        const aspect = rig.torso.naturalWidth / Math.max(1, rig.torso.naturalHeight);
         const drawH = zh;
         const drawW = drawH * aspect;
+        const swingAngle = walkSin * rigMeta.strideAmp;
+        const liftL = Math.max(0, walkSin) * drawH * rigMeta.liftPx;
+        const liftR = Math.max(0, -walkSin) * drawH * rigMeta.liftPx;
+        const torsoAngle = walkSin * rigMeta.torsoTilt + attackTilt + hitTilt;
 
-        if (z.hitFlash > 0) {
-          ctx.filter = 'brightness(1.35) sepia(0.4) hue-rotate(-35deg) saturate(2.1)';
-        } else if (z.healFlash > 0) {
-          ctx.filter = 'brightness(1.22) saturate(1.4) drop-shadow(0 0 8px #4ade80)';
-        } else if (z.slowTimer > 0) {
-          ctx.filter = 'hue-rotate(155deg) saturate(1.25) brightness(1.06)';
-        }
-        ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
-        ctx.filter = 'none';
+        // 1. Задняя нога (legR) — качается в противофазе от правого бедра
+        const pivRX = (rigMeta.pivR[0] - 0.5) * drawW;
+        const pivRY = (rigMeta.pivR[1] - 0.5) * drawH;
+        ctx.save();
+        ctx.translate(pivRX, pivRY - liftR);
+        ctx.rotate(-swingAngle + hitTilt * 0.35);
+        ctx.drawImage(rig.legR, -rigMeta.pivR[0] * drawW, -rigMeta.pivR[1] * drawH, drawW, drawH);
+        ctx.restore();
+
+        // 2. Передняя нога (legL) — шагает вперёд-назад от левого бедра
+        const pivLX = (rigMeta.pivL[0] - 0.5) * drawW;
+        const pivLY = (rigMeta.pivL[1] - 0.5) * drawH;
+        ctx.save();
+        ctx.translate(pivLX, pivLY - liftL);
+        ctx.rotate(swingAngle + hitTilt * 0.35);
+        ctx.drawImage(rig.legL, -rigMeta.pivL[0] * drawW, -rigMeta.pivL[1] * drawH, drawW, drawH);
+        ctx.restore();
+
+        // 3. Корпус + голова + руки (сверху над бёдрами, с живым покачиванием и выпадом!)
+        ctx.save();
+        ctx.translate(0, drawH * 0.12);
+        ctx.rotate(torsoAngle);
+        ctx.drawImage(rig.torso, -drawW / 2, -drawH * 0.62, drawW, drawH);
+        ctx.restore();
+      } else if (fallbackSprite) {
+        const aspect = fallbackSprite.naturalWidth / Math.max(1, fallbackSprite.naturalHeight);
+        const drawH = zh;
+        const drawW = drawH * aspect;
+        ctx.rotate(walkSin * 0.05 + attackTilt + hitTilt);
+        ctx.drawImage(fallbackSprite, -drawW / 2, -drawH / 2, drawW, drawH);
       } else {
         ctx.fillStyle = z.hitFlash > 0 ? '#3f1515' : '#08080a';
         ctx.strokeStyle = z.isAttacking ? '#f87171' : 'rgba(255, 255, 255, 0.45)';
@@ -3211,31 +3539,60 @@
         ctx.fillRect(-zw / 2, -zh / 2, zw, zh);
         ctx.strokeRect(-zw / 2, -zh / 2, zw, zh);
       }
+      ctx.filter = 'none';
       ctx.restore();
 
       // Полоска HP и подпись типа над зомби
-      const barW = Math.max(76, zw * 0.85);
-      const barH = 9;
+      const barW = Math.max(z.isBoss ? 104 : 76, zw * 0.85);
+      const barH = z.isBoss ? 11 : 9;
       const barX = zx - barW / 2;
       const barY = zy - zh / 2 - 14;
       const hpRatio = Math.max(0, z.hp / z.maxHp);
 
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
       roundRect(ctx, barX, barY, barW, barH, 4);
       ctx.fill();
 
-      ctx.fillStyle = hpRatio > 0.45 ? '#22c55e' : hpRatio > 0.2 ? '#f59e0b' : '#ef4444';
+      ctx.fillStyle = z.isBoss
+        ? '#f59e0b'
+        : hpRatio > 0.45
+          ? '#22c55e'
+          : hpRatio > 0.2
+            ? '#f59e0b'
+            : '#ef4444';
       if (hpRatio > 0) {
         roundRect(ctx, barX + 1, barY + 1, (barW - 2) * hpRatio, barH - 2, 3);
         ctx.fill();
       }
 
-      ctx.font = '800 11px "Nunito", "Segoe UI", sans-serif';
+      // Рисованная золотая корона над Боссом волны!
+      if (z.isBoss) {
+        const cx = zx;
+        const cy = barY - 22;
+        ctx.save();
+        ctx.fillStyle = '#ffd43b';
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 12, cy + 4);
+        ctx.lineTo(cx - 14, cy - 8);
+        ctx.lineTo(cx - 5, cy - 2);
+        ctx.lineTo(cx, cy - 11);
+        ctx.lineTo(cx + 5, cy - 2);
+        ctx.lineTo(cx + 14, cy - 8);
+        ctx.lineTo(cx + 12, cy + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.font = `800 ${z.isBoss ? 12 : 11}px "Nunito", "Segoe UI", sans-serif`;
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(20, 10, 4, 0.88)';
-      const stolenPart = z.stolenCoins > 0 ? ` [-${z.stolenCoins}]` : '';
-      const fullLabel = `${z.name}${stolenPart} • ${Math.max(0, Math.ceil(z.hp))}/${z.maxHp}`;
+      const stolenPart = z.stolenCoins > 0 ? ` [-${formatNum(z.stolenCoins)}]` : '';
+      const fullLabel = `${z.name}${stolenPart} • ${formatNum(Math.max(0, Math.ceil(z.hp)))}/${formatNum(z.maxHp)}`;
       ctx.strokeText(fullLabel, zx, barY - 4);
       ctx.fillStyle = z.stolenCoins > 0 ? '#fca5a5' : (z.badgeColor || '#fff5dc');
       ctx.fillText(fullLabel, zx, barY - 4);
@@ -3246,6 +3603,35 @@
     for (const n of needles) {
       ctx.save();
       ctx.translate(n.x, n.y);
+
+      if (n.projectile === 'coffee') {
+        // Рисованный всплеск кипящего кофе от мини-Татьяны с пенкой и обводкой!
+        ctx.rotate(n.angle);
+        ctx.fillStyle = '#7c2d12';
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.quadraticCurveTo(4, -10, -10, -7);
+        ctx.quadraticCurveTo(-18, 0, -10, 7);
+        ctx.quadraticCurveTo(4, 10, 14, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Кремовая кофейная пенка и блик
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.ellipse(2, -2, 6, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(-15, -4, 3, 0, Math.PI * 2);
+        ctx.arc(-18, 3, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
 
       if (n.projectile === 'skillet') {
         ctx.rotate(n.spin || 0);
@@ -3953,11 +4339,29 @@
     state.upgrades = p.upgrades && typeof p.upgrades === 'object' ? { ...p.upgrades } : {};
 
     migrateLegacyAllies();
+
+    // Одноразовая мягкая адаптация волны под новый баланс v2 для старых аккаунтов (чтобы не застрять на завышенной волне!)
+    if (!state.upgrades._v2bal) {
+      const nLvl = getUpgradeLevel('sharp_needles');
+      const aLvl = getUpgradeLevel('auto_yarn');
+      const tLvl = getHeroLevel('hero_tatyana');
+      const pLvl = getHeroLevel('hero_patriotka');
+      const comfortableWave = Math.max(1, Math.round(1 + nLvl * 1.15 + aLvl * 0.35 + tLvl * 0.4 + pLvl * 0.55));
+      if (state.wave > Math.max(15, comfortableWave + 4)) {
+        state.wave = comfortableWave;
+      }
+      state.upgrades._v2bal = 1;
+      markDirty(false);
+    }
+
     applyUpgradeStats(false);
     granny.hp = granny.maxHp;
+    waveKills = 0;
+    bossSpawnedForWave = false;
     autoShootTimer = 0;
     coffeeBuffTimer = 0;
     coffeeBuffSpeedMult = 1.0;
+    coffeeBuffDmgMult = 1.0;
     coffeeWaves = [];
     rockets = [];
     explosions = [];
