@@ -883,15 +883,10 @@
       <div class="hero-details-col">
         <div class="hero-header-row">
           <h3>${def.icon} ${def.name}</h3>
-          <span class="shop-item-lvl">${isBought ? `Ур. ${lvl}/${def.maxLevel}` : def.role}</span>
-        </div>
-
-        <div class="hero-dialogue-box">
-          <div class="hero-dialogue-head">
-            <span class="dialogue-speaker">💬 Диалог персонажа</span>
-            ${def.voiceAudio ? `<button type="button" id="btn-replay-dialog" class="btn-replay-voice">🔊 Повторить голос</button>` : ''}
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="shop-item-lvl">${isBought ? `Ур. ${lvl}/${def.maxLevel}` : def.role}</span>
+            ${def.voiceAudio ? `<button type="button" id="btn-replay-dialog" class="btn-replay-voice">🔊 Голос</button>` : ''}
           </div>
-          <div class="dialogue-lines">${linesHtml}</div>
         </div>
 
         <div class="hero-ability-desc">${def.desc}</div>
