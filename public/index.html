@@ -128,6 +128,9 @@
       </div>
 
       <div class="hud-actions">
+        <button id="btn-wave-toggle" class="btn-wave-stop" type="button" title="Остановить волны, чтобы спокойно посмотреть на бабок">
+          ⏸️ Стоп волны
+        </button>
         <button id="btn-shop" class="btn-secondary" type="button">
           🛒 Магазин <span id="shop-badge" class="shop-badge hidden">!</span>
         </button>
@@ -150,7 +153,11 @@
     <!-- Игровая арена -->
     <main class="arena-wrap">
       <canvas id="game-canvas"></canvas>
-      <div class="arena-tip">Кликай по зомби для атаки • Нажимай на слоты «+» во дворе, чтобы нанять бабок-помощниц!</div>
+      <div id="peace-banner" class="peace-banner hidden">
+        <span class="peace-text">☕ Волны остановлены — бабки отдыхают на даче</span>
+        <button id="btn-next-wave" type="button" class="btn-next-wave">▶️ След. волна</button>
+      </div>
+      <div class="arena-tip">Кликай прямо по нужному зомби для точного выстрела • Слоты «+» — бабки-помощницы</div>
     </main>
   </div>
 

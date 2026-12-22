@@ -20,6 +20,9 @@
   const comboLabel = document.getElementById('combo-label');
   const comboFill = document.getElementById('combo-fill');
 
+  const btnWaveToggle = document.getElementById('btn-wave-toggle');
+  const peaceBanner = document.getElementById('peace-banner');
+  const btnNextWave = document.getElementById('btn-next-wave');
   const btnShop = document.getElementById('btn-shop');
   const shopBadge = document.getElementById('shop-badge');
   const btnSound = document.getElementById('btn-sound');
@@ -324,6 +327,8 @@
 
   let gameRunning = false;
   let isGameOver = false;
+  let wavesStopped = false;
+  let hoveredZombieId = null;
   let rafId = null;
   let lastFrameTime = 0;
 
@@ -1367,6 +1372,69 @@
     }
   }
 
+  // ===== Остановка волн (мирный режим) и запуск следующей волны =====
+  function updateWaveToggleUI() {
+    if (btnWaveToggle) {
+      btnWaveToggle.textContent = wavesStopped ? '▶️ След. волна' : '⏸️ Стоп волны';
+      btnWaveToggle.classList.toggle('is-paused', wavesStopped);
+    }
+    if (peaceBanner) {
+      peaceBanner.classList.toggle('hidden', !wavesStopped);
+    }
+  }
+
+  function stopWaves() {
+    if (isGameOver || wavesStopped) return;
+    wavesStopped = true;
+
+    // Собираем все лежащие на земле монетки, чтобы игрок ничего не потерял
+    while (coins.length > 0) {
+      const c = coins.pop();
+      state.coins += c.value;
+      state.totalCoinsEarned += c.value;
+    }
+
+    zombies = [];
+    needles = [];
+    rockets = [];
+    explosions = [];
+    stolenFx = [];
+    coffeeWaves = [];
+    coffeeBuffTimer = 0;
+    coffeeBuffSpeedMult = 1.0;
+    granny.attackTimer = 0;
+    slotRuntime.forEach((rt) => {
+      rt.buffAnimTimer = 0;
+      rt.recoil = 0;
+    });
+    hoveredZombieId = null;
+
+    updateWaveToggleUI();
+    updateHUD();
+    markDirty(false);
+  }
+
+  function resumeWaves() {
+    if (isGameOver || !wavesStopped) return;
+    wavesStopped = false;
+    updateWaveToggleUI();
+    ensureZombies();
+    updateHUD();
+  }
+
+  if (btnWaveToggle) {
+    btnWaveToggle.addEventListener('click', () => {
+      if (wavesStopped) {
+        resumeWaves();
+      } else {
+        stopWaves();
+      }
+    });
+  }
+  if (btnNextWave) {
+    btnNextWave.addEventListener('click', resumeWaves);
+  }
+
   // ===== Проигрыш: Зомби съел твоих котов =====
   function triggerGameOver() {
     if (isGameOver) return;
@@ -1384,6 +1452,8 @@
 
   function restartAfterGameOver() {
     isGameOver = false;
+    wavesStopped = false;
+    updateWaveToggleUI();
     granny.hp = granny.maxHp;
     granny.hitFlash = 0;
     granny.hurtShake = 0;
@@ -1622,6 +1692,7 @@
   }
 
   function ensureZombies() {
+    if (wavesStopped) return;
     const needed = getMaxZombiesOnScreen();
     let offset = 0;
     while (zombies.length < needed) {
@@ -1630,14 +1701,14 @@
     }
   }
 
-  // ===== Стрельба спицами и злая анимация бабки =====
-  function findTargetZombie(clickX, clickY) {
+  // ===== Точечный поиск зомби под курсором мыши (в порядке отрисовки спереди назад!) =====
+  function findZombieUnderCursor(clickX, clickY) {
     if (zombies.length === 0) return null;
-
-    for (let i = zombies.length - 1; i >= 0; i--) {
-      const z = zombies[i];
-      const halfW = (z.width || z.size) / 2 + 14;
-      const halfH = (z.height || z.size) / 2 + 10;
+    // Сортируем по Y по убыванию (кто ближе к переднему плану — проверяется первым!)
+    const frontFirst = [...zombies].sort((a, b) => b.y - a.y);
+    for (const z of frontFirst) {
+      const halfW = (z.width || z.size) * 0.5 + 10;
+      const halfH = (z.height || z.size) * 0.5 + 8;
       if (
         clickX >= z.x - halfW &&
         clickX <= z.x + halfW &&
@@ -1647,8 +1718,11 @@
         return z;
       }
     }
+    return null;
+  }
 
-    // Иначе целимся в самого близкого к бабке (самого опасного!) зомби
+  function findClosestZombie() {
+    if (zombies.length === 0) return null;
     let closest = zombies[0];
     for (const z of zombies) {
       if (z.x < closest.x) closest = z;
@@ -1657,7 +1731,7 @@
   }
 
   function shootNeedle(clickX, clickY) {
-    if (!gameRunning || isGameOver) return;
+    if (!gameRunning || isGameOver || wavesStopped) return;
 
     // Сбор монет при клике
     let collectedAny = false;
@@ -1683,7 +1757,6 @@
     granny.attackTimer = 0.42;
     granny.attackFrameTimer = 0;
     const attackFramesCount = Math.max(1, window.SPRITES.grannyAttackFrames.length);
-    // Переключаем позу злой атаки на каждом клике, чтобы она живо злилась и метала спицы
     granny.attackFrameIdx = (granny.attackFrameIdx + 1) % attackFramesCount;
     granny.recoil = 8;
     granny.attackTilt = 0.06;
@@ -1694,21 +1767,25 @@
       maybePlayGrannyVoice(state.totalClicks === 1);
     }
 
-    const target = findTargetZombie(clickX, clickY);
+    // Точечно бьём в зомби под курсором мышки; если там никого нет — бьём в ближайшего!
+    const exactTarget = findZombieUnderCursor(clickX, clickY);
+    const target = exactTarget || findClosestZombie();
     if (!target) {
       ensureZombies();
       return;
     }
 
     const damage = getCurrentClickDamage();
-    // Спица вылетает из рук бабки справа
     const startX = granny.x + granny.width * 0.28;
     const startY = granny.y - granny.height * 0.08 + (Math.random() - 0.5) * 14;
 
-    const dx = target.x - startX;
-    const dy = target.y - startY;
+    // Если кликнули прямо в конкретного зомби — летим точно в точку клика на нём и не задеваем чужих по пути!
+    const aimX = exactTarget ? clickX : target.x;
+    const aimY = exactTarget ? clickY : target.y;
+    const dx = aimX - startX;
+    const dy = aimY - startY;
     const dist = Math.hypot(dx, dy) || 1;
-    const speed = 1100;
+    const speed = 1180;
 
     const tipColors = ['#ef4444', '#f59e0b', '#3b82f6', '#ec4899', '#10b981'];
     const tipColor = tipColors[state.totalClicks % tipColors.length];
@@ -1720,6 +1797,7 @@
       vy: (dy / dist) * speed,
       angle: Math.atan2(dy, dx),
       targetId: target.id,
+      lockedTargetId: exactTarget ? exactTarget.id : null,
       damage,
       tipColor,
       crit: getComboMultiplier() >= 2.2,
@@ -2186,9 +2264,9 @@
       updateHUD();
     }
 
-    // Авто-стрельба главной бабки (ускоряется кофейным баффом Татьяны!)
+    // Авто-стрельба главной бабки (не работает во время остановки волн)
     const autoRate = getAutoFireRate() * teamCdMult;
-    if (autoRate > 0 && zombies.length > 0) {
+    if (!wavesStopped && autoRate > 0 && zombies.length > 0) {
       autoShootTimer += dt;
       const interval = 1 / autoRate;
       if (autoShootTimer >= interval) {
@@ -2197,11 +2275,13 @@
       }
     }
 
-    // Пассивные атаки и баффы бабок-помощниц на 4 слотах Grow Castle!
+    // Пассивные атаки и баффы бабок-помощниц на 4 слотах (во время остановки волн просто спокойно стоят!)
     for (let i = 0; i < SLOT_COUNT; i++) {
       const rt = slotRuntime[i];
       if (rt.recoil > 0) rt.recoil = Math.max(0, rt.recoil - 55 * dt);
       if (rt.buffAnimTimer > 0) rt.buffAnimTimer = Math.max(0, rt.buffAnimTimer - dt);
+
+      if (wavesStopped) continue;
 
       const def = getSlotHero(i);
       if (!def) continue;
@@ -2380,24 +2460,46 @@
       ex.radius = 16 + (ex.maxRadius - 16) * p;
     }
 
-    // Полёт спиц
+    // Полёт спиц (с точечным попаданием в выбранного мышкой зомби!)
     for (let i = needles.length - 1; i >= 0; i--) {
       const n = needles[i];
       n.x += n.vx * dt;
       n.y += n.vy * dt;
 
+      // Если клик был точечно по конкретному зомби — летим прямо в него, пролетая мимо чужих!
       let hit = null;
-      for (const z of zombies) {
-        const halfW = (z.width || z.size) / 2 + 6;
-        const halfH = (z.height || z.size) / 2 + 6;
-        if (
-          n.x >= z.x - halfW &&
-          n.x <= z.x + halfW &&
-          n.y >= z.y - halfH &&
-          n.y <= z.y + halfH
-        ) {
-          hit = z;
-          break;
+      if (n.lockedTargetId) {
+        const locked = zombies.find((z) => z.id === n.lockedTargetId);
+        if (locked) {
+          const halfW = (locked.width || locked.size) * 0.5 + 10;
+          const halfH = (locked.height || locked.size) * 0.5 + 10;
+          if (
+            n.x >= locked.x - halfW &&
+            n.x <= locked.x + halfW &&
+            n.y >= locked.y - halfH &&
+            n.y <= locked.y + halfH
+          ) {
+            hit = locked;
+          }
+        } else {
+          // Если цель уже умерла в полёте — сбрасываем лок, чтобы попасть в любого на пути
+          n.lockedTargetId = null;
+        }
+      }
+
+      if (!hit && !n.lockedTargetId) {
+        for (const z of zombies) {
+          const halfW = (z.width || z.size) / 2 + 6;
+          const halfH = (z.height || z.size) / 2 + 6;
+          if (
+            n.x >= z.x - halfW &&
+            n.x <= z.x + halfW &&
+            n.y >= z.y - halfH &&
+            n.y <= z.y + halfH
+          ) {
+            hit = z;
+            break;
+          }
         }
       }
 
@@ -2820,6 +2922,18 @@
       const zy = z.y + bobY;
       const zh = z.height || z.size;
       const zw = z.width || z.size;
+
+      // Подсветка цели под курсором мышки для точечного клика!
+      if (z.id === hoveredZombieId) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.ellipse(zx, z.y + zh * 0.44, zw * 0.56, 14, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Тень под ногами зомби
       ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
@@ -3251,6 +3365,13 @@
     return null;
   }
 
+  // Блокируем контекстное меню ПКМ на игровом экране, чтобы правая кнопка мыши не мешала кликать!
+  document.addEventListener('contextmenu', (e) => {
+    if (!gameScreen.classList.contains('hidden')) {
+      e.preventDefault();
+    }
+  });
+
   canvas.addEventListener('pointermove', (e) => {
     if (!gameRunning || isGameOver) return;
     const rect = canvas.getBoundingClientRect();
@@ -3260,11 +3381,25 @@
     slotRuntime.forEach((rt) => {
       rt.hovered = hitSlot && rt.slotIndex === hitSlot.slotIndex;
     });
+    const hoveredZ = hitSlot ? null : findZombieUnderCursor(x, y);
+    hoveredZombieId = hoveredZ ? hoveredZ.id : null;
     canvas.style.cursor = hitSlot ? 'pointer' : 'crosshair';
   });
 
-  // ===== Обработка кликов / касаний по арене =====
+  canvas.addEventListener('pointerleave', () => {
+    hoveredZombieId = null;
+    slotRuntime.forEach((rt) => {
+      rt.hovered = false;
+    });
+  });
+
+  // ===== Обработка кликов / касаний по арене (ПКМ игнорируется и не мешает!) =====
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) {
+      e.preventDefault();
+      return;
+    }
+
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -3356,6 +3491,9 @@
     granny.hurtShake = 0;
     granny.attackTimer = 0;
     isGameOver = false;
+    wavesStopped = false;
+    hoveredZombieId = null;
+    updateWaveToggleUI();
     screenDamageFlash = 0;
 
     hudUsername.textContent = user.username;
