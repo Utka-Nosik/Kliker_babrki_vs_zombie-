@@ -582,7 +582,7 @@
       iconKey: 'needles',
       title: 'Заточенные спицы',
       baseCost: 35,
-      growth: 1.35,
+      growth: 1.36,
       linearCost: 25,
       maxLevel: 120,
       describe: (lvl) =>
@@ -593,7 +593,7 @@
       iconKey: 'yarn',
       title: 'Клубок авто-стрельбы',
       baseCost: 80,
-      growth: 1.37,
+      growth: 1.38,
       linearCost: 45,
       maxLevel: 80,
       describe: (lvl) =>
@@ -610,7 +610,7 @@
       linearCost: 0,
       maxLevel: 15,
       describe: (lvl) =>
-        `Ярость растёт быстрее и держится дольше, макс. комбо: x${(3.5 + lvl * 0.5).toFixed(1)} -> x${(3.5 + (lvl + 1) * 0.5).toFixed(1)}`,
+        `Ярость растёт быстрее и держится дольше, макс. комбо: x${(3.2 + lvl * 0.4).toFixed(1)} -> x${(3.2 + (lvl + 1) * 0.4).toFixed(1)}`,
     },
     {
       id: 'heavy_needles',
@@ -621,7 +621,7 @@
       linearCost: 0,
       maxLevel: 15,
       describe: (lvl) =>
-        `Отброс +${(lvl + 1) * 4} и шанс супер-крита x2.2: ${lvl * 4}% -> ${(lvl + 1) * 4}%`,
+        `Отброс +${(lvl + 1) * 3} и шанс супер-крита x2.0: ${lvl * 3}% -> ${(lvl + 1) * 3}%`,
     },
     {
       id: 'piggy_bank',
@@ -639,11 +639,11 @@
       iconKey: 'shawl',
       title: 'Тёплая шаль',
       baseCost: 55,
-      growth: 1.35,
+      growth: 1.36,
       linearCost: 30,
       maxLevel: 80,
       describe: (lvl) =>
-        `Макс. HP: ${formatNum(getShawlMaxHp(lvl))} -> ${formatNum(getShawlMaxHp(lvl + 1))} (+35% лечение)`,
+        `Макс. HP: ${formatNum(getShawlMaxHp(lvl))} -> ${formatNum(getShawlMaxHp(lvl + 1))} (+30% лечение)`,
     },
   ];
 
@@ -656,27 +656,27 @@
   }
 
   function getClickDamageForLevel(lvl = getUpgradeLevel('sharp_needles')) {
-    return Math.max(3, Math.round((3 + lvl * 1.1) * Math.pow(1.245, lvl)));
+    return Math.max(3, Math.round((3 + lvl * 0.85) * Math.pow(1.236, lvl)));
   }
 
   function getShawlMaxHp(lvl = getUpgradeLevel('warm_shawl')) {
-    return Math.round(120 * Math.pow(1.18, lvl) + lvl * 40);
+    return Math.round(115 * Math.pow(1.182, lvl) + lvl * 35);
   }
 
   function getHealJamCost() {
-    return Math.max(25, Math.round(calcZombieCoinReward() * 3.5));
+    return Math.max(25, Math.round(calcZombieCoinReward() * 4.0));
   }
 
   function getAutoFireRate(lvl = getUpgradeLevel('auto_yarn')) {
     if (lvl <= 0) return 0;
-    return Math.min(7.5, 1.0 + (lvl - 1) * 0.22);
+    return Math.min(7.0, 0.95 + (lvl - 1) * 0.2);
   }
 
   function getAutoNeedleDamage(lvl = getUpgradeLevel('auto_yarn')) {
     if (lvl <= 0) return 0;
     return Math.max(
       2,
-      Math.round((3 + lvl * 1.1) * Math.pow(1.23, Math.max(0, lvl - 1)) + state.clickDamage * 0.35)
+      Math.round((2 + lvl * 0.8) * Math.pow(1.21, Math.max(0, lvl - 1)) + state.clickDamage * 0.28)
     );
   }
 
@@ -685,11 +685,11 @@
   }
 
   function getKnockbackBonus() {
-    return getUpgradeLevel('heavy_needles') * 4;
+    return getUpgradeLevel('heavy_needles') * 3;
   }
 
   function getSuperCritChance() {
-    return Math.min(0.6, getUpgradeLevel('heavy_needles') * 0.04);
+    return Math.min(0.45, getUpgradeLevel('heavy_needles') * 0.03);
   }
 
   function applyUpgradeStats(healFromShawl = false) {
@@ -698,7 +698,7 @@
     const newMaxHp = getShawlMaxHp();
     granny.maxHp = newMaxHp;
     if (healFromShawl) {
-      granny.hp = Math.min(granny.maxHp, granny.hp + Math.round(granny.maxHp * 0.35));
+      granny.hp = Math.min(granny.maxHp, granny.hp + Math.round(granny.maxHp * 0.3));
     } else if (granny.hp > granny.maxHp) {
       granny.hp = granny.maxHp;
     }
@@ -729,8 +729,8 @@
       name: 'Татьяна из кофе',
       role: 'Бафф урона + кофе-атака',
       color: '#c2410c',
-      baseCost: 150,
-      growth: 1.37,
+      baseCost: 160,
+      growth: 1.38,
       maxLevel: 80,
       previewImg: '/assets/tatyana-idle.png',
       previewBuffImg: '/assets/tatyana-buff.png',
@@ -739,7 +739,7 @@
         { time: 0, wavePose: false },
         { time: 7200, wavePose: true },
       ],
-      desc: 'Машет кружкой и даёт всей команде огромный бонус к УРОНУ и скорости КД + лечит главную бабку! А мини-Татьяна из кружки сама поливает зомби горячим кофе и замедляет их.',
+      desc: 'Машет кружкой, усиливая урон и скорость КД команды + слегка подлечивает главную бабку. Мини-Татьяна из кружки плюётся горячим кофе и замедляет зомби.',
     },
     {
       id: 'hero_patriotka',
@@ -747,10 +747,10 @@
       kind: 'artillery',
       iconKey: 'rocket',
       name: 'Патриотка',
-      role: 'Ядерный AOE-залп + поджог',
+      role: 'Ракетный AOE-залп + поджог',
       color: '#b91c1c',
-      baseCost: 220,
-      growth: 1.37,
+      baseCost: 240,
+      growth: 1.38,
       maxLevel: 80,
       previewImg: '/assets/patriotka-idle.png',
       previewBuffImg: '/assets/patriotka-ult.png',
@@ -759,7 +759,7 @@
         { time: 0, wavePose: false },
         { time: 6500, wavePose: true },
       ],
-      desc: 'Обрушивает с неба гигантские ракеты по всей толпе: сносит огромный урон + процент от макс. HP врагов и поджигает выживших зомби!',
+      desc: 'Обрушивает с неба гигантские ракеты по толпе: наносит солидный AOE-урон + небольшой процент от HP и поджигает выживших зомби.',
     },
     {
       id: 'hero_sova',
@@ -769,8 +769,8 @@
       name: 'Думала Сова',
       role: 'Сова уносит врагов',
       color: '#9a3412',
-      baseCost: 260,
-      growth: 1.38,
+      baseCost: 300,
+      growth: 1.39,
       maxLevel: 80,
       previewImg: '/assets/sova-idle.png',
       previewBuffImg: '/assets/sova-ult.png',
@@ -779,7 +779,7 @@
         { time: 0, wavePose: false },
         { time: 3950, wavePose: true },
       ],
-      desc: 'С криком «А я думала сова!» выпускает с неба боевых сов: обычного зомби сова хватает когтями и уносит вверх (мгновенная победа + монеты!), а БОССА жестоко клюёт и сносит крупный % от его макс. HP! На 10 и 22 ур. сов становится больше.',
+      desc: 'С криком «А я думала сова!» выпускает с неба боевых сов: обычного зомби сова уносит вверх (мгновенная победа + монеты!), а БОССА клюёт на 4%–8% от его макс. HP + бонус урона. На 15 и 32 ур. сов становится больше.',
     },
   ];
 
@@ -879,18 +879,18 @@
     return Math.min(5.0, def.baseRate + (lvl - 1) * def.ratePerLvl);
   }
 
-  // Переработанные сильные параметры Татьяны из кофе (бафф УРОНА + КД + лечение + кофе-выстрел!)
+  // Честный сбалансированный бафф Татьяны из кофе (полезная поддержка, не ломающая баланс!)
   function getTatyanaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(5.8, 9.0 - (safeLvl - 1) * 0.14);
-    const duration = Math.min(7.8, 4.8 + (safeLvl - 1) * 0.12);
-    const speedBonusPct = Math.min(125, 35 + (safeLvl - 1) * 4);
-    const dmgBonusPct = Math.min(155, 35 + (safeLvl - 1) * 5);
-    const healPct = Math.min(15, 6 + Math.floor((safeLvl - 1) / 3));
-    const boltCd = Math.max(1.05, 1.95 - (safeLvl - 1) * 0.04);
+    const cd = Math.max(7.0, 10.5 - (safeLvl - 1) * 0.14);
+    const duration = Math.min(6.2, 4.0 + (safeLvl - 1) * 0.08);
+    const speedBonusPct = Math.min(55, 20 + (safeLvl - 1) * 2);
+    const dmgBonusPct = Math.min(55, 18 + (safeLvl - 1) * 2);
+    const healPct = Math.min(9, 4 + Math.floor((safeLvl - 1) / 5));
+    const boltCd = Math.max(1.35, 2.2 - (safeLvl - 1) * 0.035);
     const boltDmg = Math.round(
-      (14 + safeLvl * 7) * Math.pow(1.24, Math.max(0, safeLvl - 1)) +
-        state.clickDamage * (1.6 + safeLvl * 0.1)
+      (8 + safeLvl * 3.5) * Math.pow(1.215, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (0.75 + safeLvl * 0.04)
     );
     return {
       cd,
@@ -905,29 +905,30 @@
     };
   }
 
-  // Переработанные мощные параметры ракетного удара Патриотки (гигантские AOE-ракеты + %HP + поджог, КД ~17с!)
+  // Честный сбалансированный залп Патриотки (пробивает толпу, но НЕ ваншотает боссов процентом!)
   function getPatriotkaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(11.5, 17.0 - (safeLvl - 1) * 0.25);
-    const count = Math.min(5, 2 + Math.floor((safeLvl - 1) / 6));
+    const cd = Math.max(12.5, 17.5 - (safeLvl - 1) * 0.2);
+    const count = Math.min(4, 2 + (safeLvl >= 12 ? 1 : 0) + (safeLvl >= 26 ? 1 : 0));
     const dmg = Math.round(
-      (45 + safeLvl * 22) * Math.pow(1.25, Math.max(0, safeLvl - 1)) +
-        state.clickDamage * (5.5 + safeLvl * 0.35)
+      (20 + safeLvl * 9) * Math.pow(1.23, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (2.3 + safeLvl * 0.1)
     );
-    const hpPct = Math.min(0.34, 0.16 + (safeLvl - 1) * 0.008);
-    const radius = Math.min(255, 185 + (safeLvl - 1) * 3);
-    return { cd, count, dmg, hpPct, radius };
+    const hpPct = Math.min(0.06, 0.02 + (safeLvl - 1) * 0.0018);        // 2% -> 6% обычным
+    const bossHpPct = Math.min(0.028, 0.012 + (safeLvl - 1) * 0.0006);  // 1.2% -> 2.8% по боссу
+    const radius = Math.min(245, 180 + (safeLvl - 1) * 2.5);
+    return { cd, count, dmg, hpPct, bossHpPct, radius };
   }
 
-  // Балансные параметры «Думала Сова» (1 -> 3 совы, крадёт обычных зомби вверх, по боссам наносит %HP + бонус!)
+  // Честная «Думала Сова» (1 -> 3 совы, тактически крадёт опасных врагов, боссу наносит 4%..8% HP!)
   function getSovaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(9.2, 14.5 - (safeLvl - 1) * 0.22);
-    const count = Math.min(3, 1 + (safeLvl >= 10 ? 1 : 0) + (safeLvl >= 22 ? 1 : 0));
-    const bossHpPct = Math.min(0.34, 0.18 + (safeLvl - 1) * 0.008);
+    const cd = Math.max(13.0, 18.5 - (safeLvl - 1) * 0.22);
+    const count = Math.min(3, 1 + (safeLvl >= 15 ? 1 : 0) + (safeLvl >= 32 ? 1 : 0));
+    const bossHpPct = Math.min(0.08, 0.04 + (safeLvl - 1) * 0.0018);    // 4% -> 8% по боссу
     const bossFlatDmg = Math.round(
-      (65 + safeLvl * 32) * Math.pow(1.25, Math.max(0, safeLvl - 1)) +
-        state.clickDamage * (6.0 + safeLvl * 0.4)
+      (22 + safeLvl * 10) * Math.pow(1.228, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (2.2 + safeLvl * 0.09)
     );
     return { cd, count, bossHpPct, bossFlatDmg };
   }
@@ -1189,7 +1190,7 @@
       `;
     } else if (def.kind === 'owl') {
       const ss = getSovaStats(Math.max(1, lvl));
-      const nextOwlHint = lvl < 10 ? ' (2-я на 10 ур.)' : lvl < 22 ? ' (3-я на 22 ур.)' : ' (макс.)';
+      const nextOwlHint = lvl < 15 ? ' (2-я на 15 ур.)' : lvl < 32 ? ' (3-я на 32 ур.)' : ' (макс.)';
       statsChipsHtml = `
         <span class="slot-stat-chip"><span class="inline-ico">${ico('owl')}</span> ${ss.count} сова${ss.count > 1 ? 'ы' : ''}${nextOwlHint}</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> Крадёт обычных</span>
@@ -1701,7 +1702,7 @@
 
   // ===== Расчёт комбо и урона =====
   function getComboMultiplier() {
-    const maxBonus = 2.5 + getUpgradeLevel('hot_tea') * 0.5;
+    const maxBonus = 2.2 + getUpgradeLevel('hot_tea') * 0.4;
     return 1 + (comboEnergy / 100) * maxBonus;
   }
 
@@ -2040,7 +2041,7 @@
     const safeW = Math.max(1, w);
     const expW = Math.min(safeW - 1, 160);
     const tail = 1 + Math.max(0, safeW - 161) * 0.16;
-    return Math.round(68 * (1 + (safeW - 1) * 0.25) * Math.pow(1.162, expW) * tail);
+    return Math.round(98 * (1 + (safeW - 1) * 0.3) * Math.pow(1.164, expW) * tail);
   }
 
   function calcZombieCoinReward(w = state.wave) {
@@ -2053,7 +2054,7 @@
   function calcZombieAttackDamage(w = state.wave) {
     const safeW = Math.max(1, w);
     const expW = Math.min(safeW - 1, 140);
-    return Math.round(8 * (1 + (safeW - 1) * 0.12) * Math.pow(1.078, expW));
+    return Math.round(10 * (1 + (safeW - 1) * 0.14) * Math.pow(1.084, expW));
   }
 
   function spawnZombie(extraOffset = 0, isBoss = false) {
@@ -2092,10 +2093,10 @@
     const bestY = bestFeetY - height * 0.44;
 
     const maxHp = Math.max(
-      12,
-      Math.round(calcZombieMaxHp() * zt.hpMult * (isBoss ? 3.5 : 1.0))
+      18,
+      Math.round(calcZombieMaxHp() * zt.hpMult * (isBoss ? 7.0 : 1.0))
     );
-    const baseSpeed = (40 + Math.min(28, (state.wave - 1) * 1.4) + Math.random() * 12) * (isBoss ? 0.78 : 1.0);
+    const baseSpeed = (45 + Math.min(32, (state.wave - 1) * 1.6) + Math.random() * 13) * (isBoss ? 0.74 : 1.0);
 
     zombies.push({
       id: nextZombieId++,
@@ -2105,7 +2106,7 @@
       badgeColor: isBoss ? '#fde047' : zt.badgeColor,
       scaleMult: (zt.scaleMult || 1.0) * bossScale,
       aspectRatio: zt.aspectRatio || 0.65,
-      knockbackResist: isBoss ? 0.78 : (zt.knockbackResist || 0),
+      knockbackResist: isBoss ? 0.85 : (zt.knockbackResist || 0),
       isRanged: !!zt.isRanged,
       rangedStopRatio: 0.50 + Math.random() * 0.11, // останавливается у центра поля боя!
       x: viewW + width + extraOffset + Math.random() * 90,
@@ -2116,7 +2117,7 @@
       hp: maxHp,
       maxHp,
       reward: Math.max(5, Math.round(calcZombieCoinReward() * zt.rewardMult * (isBoss ? 5.5 : 1.0))),
-      damage: Math.max(5, Math.round(calcZombieAttackDamage() * zt.dmgMult * (isBoss ? 1.45 : 1.0))),
+      damage: Math.max(6, Math.round(calcZombieAttackDamage() * zt.dmgMult * (isBoss ? 1.55 : 1.0))),
       speed: baseSpeed * zt.speedMult,
       attackCooldown: 0.45,
       healCooldown: 1.5,    // для Зомби-Врача (пассивное самолечение)
@@ -2246,7 +2247,7 @@
     }
 
     const isSuperCrit = Math.random() < getSuperCritChance();
-    const damage = Math.round(getCurrentClickDamage() * (isSuperCrit ? 2.2 : 1.0));
+    const damage = Math.round(getCurrentClickDamage() * (isSuperCrit ? 2.0 : 1.0));
     const startX = granny.x + granny.width * 0.28;
     const startY = granny.y - granny.height * 0.08 + (Math.random() - 0.5) * 14;
 
@@ -2474,7 +2475,7 @@
       state.wave += 1;
       waveKills = 0;
       bossSpawnedForWave = false;
-      const healWave = Math.max(15, Math.round(granny.maxHp * 0.18));
+      const healWave = Math.max(12, Math.round(granny.maxHp * 0.12));
       granny.hp = Math.min(granny.maxHp, granny.hp + healWave);
       floatingTexts.push({
         x: viewW / 2,
@@ -2677,6 +2678,7 @@
         speed: 720 + Math.random() * 75,
         damage: buffedDmg,
         hpPct: ps.hpPct,
+        bossHpPct: ps.bossHpPct,
         radius: ps.radius,
         delay: k * 0.42,
         whistlePlayed: false,
@@ -2743,14 +2745,14 @@
     for (const v of victims) {
       if (zombies.includes(v)) {
         dealtAny = true;
-        // Основной AOE-урон + процент от макс. HP врага (на боссах 50% эффективности)
-        const pctFactor = (r.hpPct || 0.16) * (v.isBoss ? 0.5 : 1.0);
+        // Основной AOE-урон + небольшой процент от макс. HP (по боссам строго ограничен, чтобы боссы реально чувствовались!)
+        const pctFactor = v.isBoss ? (r.bossHpPct || 0.015) : (r.hpPct || 0.03);
         const totalHit = Math.round(r.damage + v.maxHp * pctFactor);
-        // Выжившие после взрыва зомби получают поджог на 3 сек!
+        // Выжившие после взрыва зомби получают умеренный поджог на 3 сек
         v.burnTimer = Math.max(v.burnTimer || 0, 3.0);
-        v.burnTickTimer = Math.min(v.burnTickTimer || 0.4, 0.4);
-        v.burnDps = Math.max(v.burnDps || 0, Math.round(r.damage * 0.14));
-        damageZombie(v, totalHit, true, true, { extraKnockback: 18 });
+        v.burnTickTimer = Math.min(v.burnTickTimer || 0.5, 0.5);
+        v.burnDps = Math.max(v.burnDps || 0, Math.round(r.damage * 0.08));
+        damageZombie(v, totalHit, true, true, { extraKnockback: 14 });
       }
     }
 
