@@ -29,6 +29,10 @@
   const btnFullscreen = document.getElementById('btn-fullscreen');
   const btnLogout = document.getElementById('btn-logout');
 
+  const rotateOverlay = document.getElementById('rotate-overlay');
+  const btnAutoLandscape = document.getElementById('btn-auto-landscape');
+  const btnSkipRotate = document.getElementById('btn-skip-rotate');
+
   const shopModal = document.getElementById('shop-modal');
   const shopBackdrop = document.getElementById('shop-backdrop');
   const btnCloseShop = document.getElementById('btn-close-shop');
@@ -309,6 +313,10 @@
           ? await window.GameAPI.login(username, password)
           : await window.GameAPI.register(username, password);
       enterGame(user);
+      // На телефоне сразу пытаемся автоматически перевернуть экран горизонтально!
+      if (isMobilePortrait()) {
+        tryLockLandscapeFullscreen();
+      }
     } catch (err) {
       showAuthError(err.message || 'Не удалось выполнить вход');
     } finally {
@@ -332,9 +340,60 @@
   let gameRunning = false;
   let isGameOver = false;
   let wavesStopped = false;
+  let portraitDismissed = false;
   let hoveredZombieId = null;
   let rafId = null;
   let lastFrameTime = 0;
+
+  // Автоповорот экрана в горизонтальный режим на телефонах + пауза пока телефон вертикально
+  function isMobilePortrait() {
+    const isTouchOrSmall =
+      window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) <= 600;
+    return isTouchOrSmall && window.innerHeight > window.innerWidth;
+  }
+
+  function updateRotateOverlay() {
+    if (!rotateOverlay) return;
+    const shouldShow = gameRunning && !portraitDismissed && isMobilePortrait();
+    rotateOverlay.classList.toggle('hidden', !shouldShow);
+  }
+
+  async function tryLockLandscapeFullscreen() {
+    const el = document.documentElement;
+    try {
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else if (!document.webkitFullscreenElement && el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } catch {
+      // ignore if browser blocks fullscreen
+    }
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('landscape');
+      }
+    } catch {
+      // iOS Safari / desktop browsers don't allow JS orientation lock without rotating device
+    }
+    setTimeout(() => {
+      resizeCanvas();
+      updateRotateOverlay();
+    }, 180);
+  }
+
+  if (btnAutoLandscape) {
+    btnAutoLandscape.addEventListener('click', () => {
+      tryLockLandscapeFullscreen();
+    });
+  }
+  if (btnSkipRotate) {
+    btnSkipRotate.addEventListener('click', () => {
+      portraitDismissed = true;
+      updateRotateOverlay();
+      resizeCanvas();
+    });
+  }
 
   // Система комбо: чем чаще кликаешь — тем выше множитель урона!
   let comboEnergy = 0; // 0..100
@@ -1280,12 +1339,21 @@
     }
   }
 
-  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    updateRotateOverlay();
+  });
   window.addEventListener('orientationchange', () => {
-    setTimeout(resizeCanvas, 150);
+    setTimeout(() => {
+      resizeCanvas();
+      updateRotateOverlay();
+    }, 150);
   });
   document.addEventListener('fullscreenchange', () => {
-    setTimeout(resizeCanvas, 100);
+    setTimeout(() => {
+      resizeCanvas();
+      updateRotateOverlay();
+    }, 100);
   });
 
   // ===== Автосохранение в MongoDB =====
@@ -2290,7 +2358,8 @@
   function update(dt) {
     const isModalOpen =
       !shopModal.classList.contains('hidden') ||
-      (slotModal && !slotModal.classList.contains('hidden'));
+      (slotModal && !slotModal.classList.contains('hidden')) ||
+      (rotateOverlay && !rotateOverlay.classList.contains('hidden'));
     if (isGameOver || isModalOpen) return;
 
     // Таймер бодрящего кофейного баффа от Татьяны
@@ -3605,9 +3674,8 @@
 
   if (btnFullscreen) {
     btnFullscreen.addEventListener('click', () => {
-      const el = document.documentElement;
-      if (!document.fullscreenElement && el.requestFullscreen) {
-        el.requestFullscreen().catch(() => {});
+      if (!document.fullscreenElement) {
+        tryLockLandscapeFullscreen();
       } else if (document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
@@ -3644,6 +3712,7 @@
     comboEnergy = 0;
 
     gameoverModal.classList.add('hidden');
+    if (rotateOverlay) rotateOverlay.classList.add('hidden');
     gameScreen.classList.add('hidden');
     authScreen.classList.remove('hidden');
     authPassword.value = '';
@@ -3701,6 +3770,8 @@
     updateHUD();
 
     gameRunning = true;
+    portraitDismissed = false;
+    updateRotateOverlay();
     lastFrameTime = performance.now();
     rafId = requestAnimationFrame(loop);
   }

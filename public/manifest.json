@@ -1,0 +1,16 @@
+{
+  "name": "Бабки против Зомби",
+  "short_name": "Бабки VS Зомби",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#23160c",
+  "theme_color": "#5f3414",
+  "icons": [
+    {
+      "src": "/assets/granny-idle.png",
+      "sizes": "465x460",
+      "type": "image/png"
+    }
+  ]
+}
