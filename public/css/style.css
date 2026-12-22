@@ -636,6 +636,15 @@ html, body {
 .btn-round:hover { filter: brightness(1.1); }
 .btn-round:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 
+.btn-round.sound-sfx {
+  background: linear-gradient(180deg, #3b82a6 0%, #265c78 62%, #1a4054 100%);
+}
+
+.btn-round.sound-muted {
+  background: linear-gradient(180deg, #6b5344 0%, #4a372c 62%, #33241c 100%);
+  opacity: 0.86;
+}
+
 .btn-round-danger {
   border-color: #4a0e0a;
   background: linear-gradient(180deg, #e34a3d 0%, #b8251c 62%, #8c1610 100%);

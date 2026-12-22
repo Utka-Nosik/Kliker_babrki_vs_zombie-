@@ -86,78 +86,202 @@
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
 
-  // ===== Звуки (Web Audio API + озвучка бабки из видео) =====
-  let soundEnabled = true;
+  // ===== Звуки (3 режима + единый голосовой канал «по кругу» с паузой 4.5с + анти-спам SFX!) =====
+  let soundMode = 'all'; // 'all' (всё) | 'sfx' (только эффекты без голосов) | 'mute' (выкл)
   let audioCtx = null;
 
-  // Разные боевые озвучки главной бабки во время атаки!
+  function isSfxEnabled() {
+    return soundMode !== 'mute';
+  }
+  function isVoicesEnabled() {
+    return soundMode === 'all';
+  }
+
+  // Разные боевые озвучки главной бабки во время атаки
   const voiceClips = [
     new Audio('/assets/granny-line-1.mp3'),
     new Audio('/assets/granny-line-2.mp3'),
     new Audio('/assets/granny-line-3.mp3'),
   ];
   voiceClips.forEach((a) => {
-    a.volume = 0.72;
+    a.volume = 0.62;
     a.preload = 'auto';
   });
 
   // Озвучка Татьяны из кофе (диалог из мема + бафф-выкрик «Я Татьяна!»)
   const tatyanaDialogAudio = new Audio('/assets/tatyana-dialog.mp3');
-  tatyanaDialogAudio.volume = 0.8;
+  tatyanaDialogAudio.volume = 0.78;
   tatyanaDialogAudio.preload = 'auto';
 
   const tatyanaBuffAudio = new Audio('/assets/tatyana-yatatyana.mp3');
-  tatyanaBuffAudio.volume = 0.72;
+  tatyanaBuffAudio.volume = 0.62;
   tatyanaBuffAudio.preload = 'auto';
-  let lastTatyanaBuffVoice = 0;
 
   // Озвучка Патриотки (полный диалог на карточке + крик при ракетном ударе)
   const patriotkaDialogAudio = new Audio('/assets/patriotka-dialog.mp3');
-  patriotkaDialogAudio.volume = 0.75;
+  patriotkaDialogAudio.volume = 0.74;
   patriotkaDialogAudio.preload = 'auto';
 
   const patriotkaUltAudio = new Audio('/assets/patriotka-ult.mp3');
-  patriotkaUltAudio.volume = 0.58;
+  patriotkaUltAudio.volume = 0.56;
   patriotkaUltAudio.preload = 'auto';
-  let lastPatriotkaUltVoice = 0;
 
   // Озвучка «Думала Сова» (полный диалог на карточке + «А я думала сова!» при выпуске совы)
   const sovaDialogAudio = new Audio('/assets/sova-dialog.mp3');
-  sovaDialogAudio.volume = 0.85;
+  sovaDialogAudio.volume = 0.8;
   sovaDialogAudio.preload = 'auto';
 
   const sovaUltAudio = new Audio('/assets/sova-ult.mp3');
-  sovaUltAudio.volume = 0.82;
+  sovaUltAudio.volume = 0.64;
   sovaUltAudio.preload = 'auto';
 
-  let lastVoiceTime = 0;
+  // ===== Единый голосовой канал (строго 1 голос за раз, пауза 4.5с и честная очередь по кругу!) =====
+  const ALL_BATTLE_VOICE_AUDIOS = [
+    ...voiceClips,
+    tatyanaBuffAudio,
+    patriotkaUltAudio,
+    sovaUltAudio,
+  ];
+  const GLOBAL_VOICE_GAP_MS = 4500; // 4.5 сек тишины после окончания ЛЮБОЙ реплики
+  let lastBattleVoiceEndedAt = 0;
+  let lastBattleVoiceStartedAt = 0;
+  let lastBattleSpeaker = null;
+  const spokenInCycle = new Set();
+  const speakerLastSpokeAt = {};
+  const speakerHeardFirst = new Set();
   let nextVoiceIdx = 0;
 
-  function maybePlayGrannyVoice(force = false) {
-    if (!soundEnabled) return;
-    const now = performance.now();
-    // Не накладываем реплики друг на друга (длительность каждой ~3с)
-    if (!force && now - lastVoiceTime < 5200) return;
-    if (voiceClips.some((c) => !c.paused && !c.ended)) return;
-    lastVoiceTime = now;
+  ALL_BATTLE_VOICE_AUDIOS.forEach((a) => {
+    a.addEventListener('ended', () => {
+      lastBattleVoiceEndedAt = performance.now();
+    });
+  });
 
-    // Выбираем случайную реплику, отличную от предыдущей, чтобы фразы разнообразно чередовались!
+  function isAnyBattleVoicePlaying() {
+    return ALL_BATTLE_VOICE_AUDIOS.some((a) => !a.paused && !a.ended);
+  }
+
+  function stopAllBattleVoices() {
+    ALL_BATTLE_VOICE_AUDIOS.forEach((a) => {
+      try {
+        if (!a.paused) {
+          a.pause();
+          a.currentTime = 0;
+        }
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  function getActiveBattleSpeakers() {
+    const list = ['granny'];
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const def = getSlotHero(i);
+      if (def && !list.includes(def.id)) {
+        list.push(def.id);
+      }
+    }
+    return list;
+  }
+
+  function tryPlayBattleVoice(speakerKey, audioEl, opts = {}) {
+    if (!isVoicesEnabled() || !audioEl) return false;
+    const now = performance.now();
+
+    // 1. Строго 1 голос в эфире одновременно!
+    if (isAnyBattleVoicePlaying()) return false;
+
+    // 2. Пауза тишины минимум 4.5 сек после окончания предыдущей реплики
+    const refEnd = Math.max(lastBattleVoiceEndedAt, lastBattleVoiceStartedAt);
+    if (lastBattleVoiceStartedAt > 0 && now - refEnd < GLOBAL_VOICE_GAP_MS) {
+      return false;
+    }
+
+    const activeSpeakers = getActiveBattleSpeakers();
+    const isFirstEver = !speakerHeardFirst.has(speakerKey);
+    const hasBoss = zombies.some((z) => z.isBoss);
+    const perHeroCd = opts.perHeroCd || 18000;
+
+    // 3. Честная очередь ПО КРУГУ: пока есть другие персонажи, один и тот же не говорит дважды подряд!
+    if (activeSpeakers.length >= 2) {
+      // Если уже все активные персонажи успели высказаться в этом круге (или прошла долгая пауза > 36с) — начинаем новый круг!
+      const allSpoke = activeSpeakers.every((k) => spokenInCycle.has(k));
+      if (allSpoke || (lastBattleVoiceEndedAt > 0 && now - lastBattleVoiceEndedAt > 36000)) {
+        spokenInCycle.clear();
+      }
+
+      // Никогда не даём говорить тому же персонажу два раза подряд (даже если его КД истёк!)
+      if (speakerKey === lastBattleSpeaker) {
+        return false;
+      }
+
+      // Если этот персонаж уже говорил в текущем круге, а кто-то из других активных ещё нет — ждём их очереди!
+      if (spokenInCycle.has(speakerKey) && activeSpeakers.some((k) => !spokenInCycle.has(k))) {
+        return false;
+      }
+    } else {
+      // Когда на поле только главная бабка одна — соблюдаем её личный КД
+      if (!isFirstEver && now - (speakerLastSpokeAt[speakerKey] || 0) < perHeroCd) {
+        return false;
+      }
+    }
+
+    // 4. Личный КД и шанс реплики (при самом первом запуске героя и на боссе — 100% шанс!)
+    if (!isFirstEver && !hasBoss) {
+      if (now - (speakerLastSpokeAt[speakerKey] || 0) < perHeroCd) {
+        return false;
+      }
+      const chance = opts.chance !== undefined ? opts.chance : 0.6;
+      if (Math.random() > chance) {
+        return false;
+      }
+    }
+
+    // Воспроизводим чистую реплику!
+    lastBattleVoiceStartedAt = now;
+    lastBattleSpeaker = speakerKey;
+    speakerLastSpokeAt[speakerKey] = now;
+    spokenInCycle.add(speakerKey);
+    speakerHeardFirst.add(speakerKey);
+
+    try {
+      audioEl.currentTime = 0;
+      audioEl.play().catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function maybePlayGrannyVoice(force = false) {
+    if (!isVoicesEnabled()) return;
     let pickIdx = Math.floor(Math.random() * voiceClips.length);
     if (voiceClips.length > 1 && pickIdx === nextVoiceIdx) {
       pickIdx = (pickIdx + 1) % voiceClips.length;
     }
-    nextVoiceIdx = pickIdx;
     const clip = voiceClips[pickIdx];
-    try {
-      clip.currentTime = 0;
-      clip.play().catch(() => {});
-    } catch {
-      // ignore autoplay errors
+    const played = tryPlayBattleVoice('granny', clip, {
+      perHeroCd: 15000,
+      chance: force ? 1.0 : 0.45,
+    });
+    if (played) {
+      nextVoiceIdx = pickIdx;
     }
   }
 
+  // Анти-спам таймеры для частых звуков (клик, попадание, монеты, взрывы)
+  const sfxLastTime = {};
+  function allowSfx(key, minGapMs) {
+    if (!isSfxEnabled()) return false;
+    const now = performance.now();
+    if (now - (sfxLastTime[key] || 0) < minGapMs) return false;
+    sfxLastTime[key] = now;
+    return true;
+  }
+
   function ensureAudio() {
-    if (!soundEnabled) return null;
+    if (!isSfxEnabled()) return null;
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) audioCtx = new AC();
@@ -191,37 +315,47 @@
   }
 
   function sfxShoot() {
-    playTone(540, 260, 0.06, 'sine', 0.045);
+    if (!allowSfx('shoot', 85)) return;
+    playTone(540, 260, 0.055, 'sine', 0.032);
   }
   function sfxHit() {
-    playTone(190, 95, 0.05, 'square', 0.035);
+    if (!allowSfx('hit', 80)) return;
+    playTone(190, 95, 0.045, 'square', 0.024);
   }
   function sfxZombieDie() {
-    playTone(220, 70, 0.16, 'sawtooth', 0.05);
+    if (!allowSfx('die', 110)) return;
+    playTone(220, 70, 0.14, 'sawtooth', 0.038);
   }
   function sfxCoin() {
-    playTone(880, 1320, 0.09, 'sine', 0.05);
+    if (!allowSfx('coin', 75)) return;
+    playTone(880, 1320, 0.08, 'sine', 0.036);
   }
   function sfxGrannyHurt() {
-    playTone(140, 55, 0.14, 'sawtooth', 0.075);
+    if (!allowSfx('hurt', 160)) return;
+    playTone(140, 55, 0.13, 'sawtooth', 0.06);
   }
   function sfxGameOver() {
-    playTone(260, 75, 0.55, 'sawtooth', 0.08);
+    if (!isSfxEnabled()) return;
+    playTone(260, 75, 0.55, 'sawtooth', 0.075);
   }
   function sfxBuy() {
-    playTone(620, 940, 0.08, 'triangle', 0.07);
-    setTimeout(() => playTone(940, 1260, 0.1, 'sine', 0.06), 75);
+    if (!isSfxEnabled()) return;
+    playTone(620, 940, 0.08, 'triangle', 0.06);
+    setTimeout(() => playTone(940, 1260, 0.1, 'sine', 0.05), 75);
   }
   function sfxSteal() {
-    playTone(520, 210, 0.14, 'sawtooth', 0.065);
-    setTimeout(() => playTone(360, 150, 0.12, 'square', 0.05), 80);
+    if (!allowSfx('steal', 180)) return;
+    playTone(520, 210, 0.13, 'sawtooth', 0.05);
+    setTimeout(() => playTone(360, 150, 0.11, 'square', 0.04), 80);
   }
   function sfxEnemyThrow() {
-    playTone(460, 740, 0.11, 'sine', 0.055);
+    if (!allowSfx('throw', 150)) return;
+    playTone(460, 740, 0.1, 'sine', 0.042);
   }
   function sfxOwlSwoop() {
-    playTone(720, 340, 0.18, 'triangle', 0.065);
-    setTimeout(() => playTone(380, 610, 0.14, 'sine', 0.055), 110);
+    if (!allowSfx('owl', 160)) return;
+    playTone(700, 340, 0.16, 'triangle', 0.045);
+    setTimeout(() => playTone(380, 590, 0.12, 'sine', 0.038), 100);
   }
   let noiseBuffer = null;
   function getNoiseBuffer(ac) {
@@ -237,78 +371,78 @@
   }
 
   function sfxRocketFall() {
+    if (!allowSfx('rfall', 180)) return;
     const ac = ensureAudio();
     if (!ac) return;
     try {
       const now = ac.currentTime;
-      // Свист падающей с неба ракеты (с высокого вниз!)
+      // Свист падающей с неба ракеты (сбалансированная громкость без перегруза)
       const osc = ac.createOscillator();
       const gain = ac.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(1050, now);
-      osc.frequency.exponentialRampToValueAtTime(240, now + 0.58);
+      osc.frequency.setValueAtTime(1020, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.55);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.085, now + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.015, now + 0.58);
+      gain.gain.linearRampToValueAtTime(0.055, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
       osc.connect(gain);
       gain.connect(ac.destination);
       osc.start(now);
-      osc.stop(now + 0.6);
+      osc.stop(now + 0.57);
 
-      // Свист ветра
       const src = ac.createBufferSource();
       src.buffer = getNoiseBuffer(ac);
       const bp = ac.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1400, now);
-      bp.frequency.exponentialRampToValueAtTime(420, now + 0.55);
+      bp.frequency.setValueAtTime(1350, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.52);
       bp.Q.value = 3;
       const ng = ac.createGain();
-      ng.gain.setValueAtTime(0.04, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      ng.gain.setValueAtTime(0.025, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
       src.connect(bp);
       bp.connect(ng);
       ng.connect(ac.destination);
       src.start(now);
-      src.stop(now + 0.56);
+      src.stop(now + 0.54);
     } catch {
       // ignore
     }
   }
 
   function sfxExplosion() {
+    if (!allowSfx('boom', 130)) return;
     const ac = ensureAudio();
     if (!ac) return;
     try {
       const now = ac.currentTime;
-      // Мощный басовый удар взрыва
+      // Сочный, но мягкий басовый удар взрыва (без треска при залпе из 4 ракет!)
       const sub = ac.createOscillator();
       const subGain = ac.createGain();
       sub.type = 'triangle';
-      sub.frequency.setValueAtTime(140, now);
-      sub.frequency.exponentialRampToValueAtTime(28, now + 0.42);
-      subGain.gain.setValueAtTime(0.24, now);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      sub.frequency.setValueAtTime(135, now);
+      sub.frequency.exponentialRampToValueAtTime(30, now + 0.38);
+      subGain.gain.setValueAtTime(0.15, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
       sub.connect(subGain);
       subGain.connect(ac.destination);
       sub.start(now);
-      sub.stop(now + 0.46);
+      sub.stop(now + 0.42);
 
-      // Грохот взрывной волны (фильтрованный шум)
       const noise = ac.createBufferSource();
       noise.buffer = getNoiseBuffer(ac);
       const lp = ac.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1100, now);
-      lp.frequency.exponentialRampToValueAtTime(95, now + 0.52);
+      lp.frequency.setValueAtTime(980, now);
+      lp.frequency.exponentialRampToValueAtTime(95, now + 0.46);
       const nGain = ac.createGain();
-      nGain.gain.setValueAtTime(0.22, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.54);
+      nGain.gain.setValueAtTime(0.14, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
       noise.connect(lp);
       lp.connect(nGain);
       nGain.connect(ac.destination);
       noise.start(now);
-      noise.stop(now + 0.56);
+      noise.stop(now + 0.5);
     } catch {
       // ignore
     }
@@ -843,7 +977,8 @@
     const linesEls = slotModalBody ? slotModalBody.querySelectorAll('.dialogue-line') : [];
     const modelImg = slotModalBody ? slotModalBody.querySelector('#showcase-model-img') : null;
 
-    if (def.voiceAudio && soundEnabled) {
+    if (def.voiceAudio && isSfxEnabled()) {
+      stopAllBattleVoices();
       try {
         def.voiceAudio.currentTime = 0;
         def.voiceAudio.play().catch(() => {});
@@ -2502,18 +2637,12 @@
       });
     }
 
-    // Приятный звук + коронная фраза «Я Татьяна!» при баффе команды
-    playTone(520, 880, 0.14, 'triangle', 0.055);
-    const now = performance.now();
-    if (soundEnabled && now - lastTatyanaBuffVoice > 7500) {
-      lastTatyanaBuffVoice = now;
-      try {
-        tatyanaBuffAudio.currentTime = 0;
-        tatyanaBuffAudio.play().catch(() => {});
-      } catch {
-        // ignore
-      }
-    }
+    // Приятный звук кружки + реплика «Я Татьяна!» через единый канал по кругу (без перебивания!)
+    playTone(520, 880, 0.14, 'triangle', 0.045);
+    tryPlayBattleVoice('hero_tatyana', tatyanaBuffAudio, {
+      perHeroCd: 20000,
+      chance: 0.55,
+    });
   }
 
   // ===== Ракетный удар Патриотки с неба (AOE урон!) =====
@@ -2554,17 +2683,11 @@
       });
     }
 
-    // Всегда проигрываем голос Патриотки с начала (КД 9..13.5с, она всегда успевает договорить!)
-    if (soundEnabled) {
-      lastPatriotkaUltVoice = performance.now();
-      try {
-        patriotkaUltAudio.pause();
-        patriotkaUltAudio.currentTime = 0;
-        patriotkaUltAudio.play().catch(() => {});
-      } catch {
-        // ignore
-      }
-    }
+    // Голос Патриотки через единый канал по кругу (строго 1 голос за раз, 4.5с паузы тишины!)
+    tryPlayBattleVoice('hero_patriotka', patriotkaUltAudio, {
+      perHeroCd: 22000,
+      chance: 0.65,
+    });
   }
 
   function detonateRocket(r) {
@@ -2722,16 +2845,11 @@
       maxLife: 1.5,
     });
 
-    // Проигрываем короткую фразу «А я думала сова!» голосом из мема!
-    if (soundEnabled) {
-      try {
-        sovaUltAudio.pause();
-        sovaUltAudio.currentTime = 0;
-        sovaUltAudio.play().catch(() => {});
-      } catch {
-        // ignore
-      }
-    }
+    // Фраза «А я думала сова!» через единый канал по кругу (без шума-гама!)
+    tryPlayBattleVoice('hero_sova', sovaUltAudio, {
+      perHeroCd: 20000,
+      chance: 0.65,
+    });
   }
 
   // ===== Игровой цикл (Update & Render) =====
@@ -4601,9 +4719,48 @@
 
   if (btnCloseSlot) btnCloseSlot.addEventListener('click', closeSlotModal);
   if (slotBackdrop) slotBackdrop.addEventListener('click', closeSlotModal);
+  function updateSoundButtonUI() {
+    if (!btnSound) return;
+    btnSound.classList.remove('sound-sfx', 'sound-muted');
+    if (soundMode === 'all') {
+      btnSound.innerHTML = `<span class="btn-ico-slot">${ico('soundOn')}</span>`;
+      btnSound.title = 'Звук: голоса + эффекты (нажми, чтобы оставить только эффекты)';
+    } else if (soundMode === 'sfx') {
+      btnSound.innerHTML = `<span class="btn-ico-slot">${ico('soundSfx')}</span>`;
+      btnSound.classList.add('sound-sfx');
+      btnSound.title = 'Звук: только эффекты без голосов (нажми, чтобы выключить)';
+    } else {
+      btnSound.innerHTML = `<span class="btn-ico-slot">${ico('soundOff')}</span>`;
+      btnSound.classList.add('sound-muted');
+      btnSound.title = 'Звук выключен (нажми, чтобы включить всё)';
+    }
+  }
+
   btnSound.addEventListener('click', () => {
-    soundEnabled = !soundEnabled;
-    btnSound.innerHTML = `<span class="btn-ico-slot">${ico(soundEnabled ? 'soundOn' : 'soundOff')}</span>`;
+    soundMode = soundMode === 'all' ? 'sfx' : soundMode === 'sfx' ? 'mute' : 'all';
+    if (soundMode !== 'all') {
+      stopAllBattleVoices();
+    }
+    if (soundMode === 'mute') {
+      stopHeroDialogue();
+    }
+    updateSoundButtonUI();
+    const label =
+      soundMode === 'all'
+        ? 'Звук: голоса + эффекты'
+        : soundMode === 'sfx'
+          ? 'Звук: только эффекты (без голосов)'
+          : 'Звук: выключен';
+    floatingTexts.push({
+      x: viewW * 0.5,
+      y: Math.max(82, viewH * 0.22),
+      text: label,
+      color: soundMode === 'mute' ? '#fca5a5' : '#fde047',
+      size: 17,
+      vy: -26,
+      life: 1.25,
+      maxLife: 1.25,
+    });
   });
 
   if (btnFullscreen) {

@@ -21,6 +21,8 @@ window.GAME_ICONS = {
 
   soundOn: `<svg class="g-ico" viewBox="0 0 32 32" fill="none"><path d="M5 12h6l7.5-6v20L11 20H5v-8Z" fill="#fff5dc" stroke="#241206" stroke-width="2.4" stroke-linejoin="round"/><path d="M22.5 11.5c1.8 1.5 1.8 7.5 0 9M26 8.5c3 3 3 12 0 15" stroke="#fff5dc" stroke-width="2.4" stroke-linecap="round"/></svg>`,
 
+  soundSfx: `<svg class="g-ico" viewBox="0 0 32 32" fill="none"><path d="M5 12h6l7.5-6v20L11 20H5v-8Z" fill="#ffe066" stroke="#241206" stroke-width="2.4" stroke-linejoin="round"/><path d="M23 12.2c1.6 1.5 1.6 6.1 0 7.6" stroke="#ffe066" stroke-width="2.6" stroke-linecap="round"/><circle cx="26.5" cy="23.5" r="2.6" fill="#74c0fc" stroke="#241206" stroke-width="1.6"/></svg>`,
+
   soundOff: `<svg class="g-ico" viewBox="0 0 32 32" fill="none"><path d="M5 12h6l7.5-6v20L11 20H5v-8Z" fill="#d9c2a3" stroke="#241206" stroke-width="2.4" stroke-linejoin="round"/><path d="M22 12l7 8M29 12l-7 8" stroke="#ff6b6b" stroke-width="2.8" stroke-linecap="round"/></svg>`,
 
   fullscreen: `<svg class="g-ico" viewBox="0 0 32 32" fill="none"><path d="M6 12V6h6M26 12V6h-6M6 20v6h6M26 20v6h-6" stroke="#fff5dc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
