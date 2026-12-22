@@ -17,10 +17,6 @@ window.SPRITE_PATHS = {
     hero_tatyana_buff: '/assets/tatyana-buff.png',
     hero_patriotka: '/assets/patriotka-idle.png',
     hero_patriotka_ult: '/assets/patriotka-ult.png',
-    hero_skillet: null,
-    hero_pickles: null,
-    hero_yarn: null,
-    hero_sniper: null,
   },
   zombies: {
     doctor: '/assets/zombie-doctor.png',
@@ -40,10 +36,6 @@ window.SPRITES = {
     hero_tatyana_buff: null,
     hero_patriotka: null,
     hero_patriotka_ult: null,
-    hero_skillet: null,
-    hero_pickles: null,
-    hero_yarn: null,
-    hero_sniper: null,
   },
   zombies: {
     doctor: null,
