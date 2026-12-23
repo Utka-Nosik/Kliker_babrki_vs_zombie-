@@ -90,6 +90,21 @@ window.SPRITE_PATHS = {
   needle: null,
   coin: null,
   background: '/assets/bg-dacha.jpg',
+  bgUpgraded: '/assets/bg-dacha-upgraded.jpg',
+  dachaTiers: {
+    tier2: '/assets/dacha-tier2.png',
+    tier3: '/assets/dacha-tier3.png',
+    tier4: '/assets/dacha-tier4.png',
+    tier5: '/assets/dacha-tier5.png',
+  },
+  props: {
+    prop_bench: '/assets/prop-bench.png',
+    prop_samovar: '/assets/prop-samovar.png',
+    prop_scarecrow: '/assets/prop-scarecrow.png',
+    prop_barrels: '/assets/prop-barrels.png',
+    prop_mangal: '/assets/prop-mangal.png',
+    prop_thorns: '/assets/prop-thorns.png',
+  },
 };
 
 // Нормированные точки крепления шеи и характер живой анимации каждой бабки
@@ -151,6 +166,21 @@ window.SPRITES = {
   needle: null,
   coin: null,
   background: null,
+  bgUpgraded: null,
+  dachaTiers: {
+    tier2: null,
+    tier3: null,
+    tier4: null,
+    tier5: null,
+  },
+  props: {
+    prop_bench: null,
+    prop_samovar: null,
+    prop_scarecrow: null,
+    prop_barrels: null,
+    prop_mangal: null,
+    prop_thorns: null,
+  },
 };
 
 (function loadSprites() {
@@ -186,7 +216,7 @@ window.SPRITES = {
       continue;
     }
 
-    if ((key === 'zombies' || key === 'heroes') && src && typeof src === 'object') {
+    if ((key === 'zombies' || key === 'heroes' || key === 'dachaTiers' || key === 'props') && src && typeof src === 'object') {
       for (const [subKey, subSrc] of Object.entries(src)) {
         if (!subSrc) continue;
         const img = new Image();

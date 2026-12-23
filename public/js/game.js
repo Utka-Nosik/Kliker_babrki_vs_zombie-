@@ -700,6 +700,46 @@
     }
   }
 
+  function sfxBuildUpgrade(isNewStage = false) {
+    if (!allowSfx('build', 90)) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      // Два сочных удара деревянным молотком + звонкий аккорд стройки!
+      for (let i = 0; i < 2; i++) {
+        const t = now + i * 0.085;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(210 + i * 45, t);
+        osc.frequency.exponentialRampToValueAtTime(85, t + 0.07);
+        g.gain.setValueAtTime(0.28, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+        osc.connect(g);
+        g.connect(getSfxOut(ac));
+        osc.start(t);
+        osc.stop(t + 0.09);
+      }
+      const notes = isNewStage ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880];
+      notes.forEach((freq, idx) => {
+        const t = now + 0.14 + idx * 0.075;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(isNewStage ? 0.24 : 0.16, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + (isNewStage ? 0.36 : 0.22));
+        osc.connect(g);
+        g.connect(getSfxOut(ac));
+        osc.start(t);
+        osc.stop(t + (isNewStage ? 0.38 : 0.24));
+      });
+    } catch {
+      // ignore
+    }
+  }
+
   // ===== Состояние авторизации =====
   let authMode = 'login';
   let currentUser = null;
@@ -912,7 +952,7 @@
   }
 
   function getShawlMaxHp(lvl = getUpgradeLevel('warm_shawl')) {
-    return Math.round(115 * Math.pow(1.182, lvl) + lvl * 35);
+    return Math.round(115 * Math.pow(1.182, lvl) + lvl * 35) + getDachaHpBonus();
   }
 
   function getHealJamCost() {
@@ -933,7 +973,8 @@
   }
 
   function getCoinBonusMultiplier() {
-    return 1 + getUpgradeLevel('piggy_bank') * 0.2;
+    const yb = getActiveYardBonuses();
+    return (1 + getUpgradeLevel('piggy_bank') * 0.2) * yb.coinMult;
   }
 
   function getKnockbackBonus() {
@@ -941,7 +982,563 @@
   }
 
   function getSuperCritChance() {
-    return Math.min(0.45, getUpgradeLevel('heavy_needles') * 0.03);
+    const yb = getActiveYardBonuses();
+    return Math.min(0.62, getUpgradeLevel('heavy_needles') * 0.03 + yb.critAdd);
+  }
+
+  // ===== Система эволюции Дачи (5 визуальных стадий, как Замок в Grow Castle!) =====
+  const DACHA_MAX_LEVEL = 60;
+  const DACHA_TIERS = [
+    { tier: 1, minLvl: 0,  name: 'Скромная дачка',     shortNext: 'Ремонт',   dmgBonusPct: 0,  spriteKey: null },
+    { tier: 2, minLvl: 4,  name: 'Обновлённая дача',   shortNext: 'Крыша',    dmgBonusPct: 8,  spriteKey: 'tier2' },
+    { tier: 3, minLvl: 9,  name: 'Кирпичная дача',     shortNext: '2 этажа',  dmgBonusPct: 18, spriteKey: 'tier3' },
+    { tier: 4, minLvl: 16, name: 'Двухэтажный терем',  shortNext: 'Усадьба',  dmgBonusPct: 30, spriteKey: 'tier4' },
+    { tier: 5, minLvl: 24, name: 'Роскошная усадьба',  shortNext: null,       dmgBonusPct: 45, spriteKey: 'tier5' },
+  ];
+
+  function getDachaLevel() {
+    return getUpgradeLevel('dacha_lvl');
+  }
+
+  function getDachaTierInfo(lvl = getDachaLevel()) {
+    let cur = DACHA_TIERS[0];
+    let next = DACHA_TIERS[1] || null;
+    for (let i = 0; i < DACHA_TIERS.length; i++) {
+      if (lvl >= DACHA_TIERS[i].minLvl) {
+        cur = DACHA_TIERS[i];
+        next = DACHA_TIERS[i + 1] || null;
+      }
+    }
+    return { cur, next };
+  }
+
+  function getDachaUpgradeCost(lvl = getDachaLevel()) {
+    return Math.round(95 * Math.pow(1.31, lvl) + lvl * 45);
+  }
+
+  function getDachaHpBonus(lvl = getDachaLevel()) {
+    if (lvl <= 0) return 0;
+    return Math.round(65 * Math.pow(1.185, lvl - 1) + lvl * 45);
+  }
+
+  function getDachaArmor(lvl = getDachaLevel()) {
+    return Math.min(0.32, lvl * 0.011);
+  }
+
+  function getDachaRegenPctPerSec(lvl = getDachaLevel()) {
+    if (lvl <= 0) return 0;
+    return Math.min(2.6, 0.35 + lvl * 0.085);
+  }
+
+  let dachaUpgradeFlash = 0;
+  let dachaBtnHovered = false;
+  let dachaBtnRect = { x: 12, y: 80, w: 108, h: 52 };
+
+  function upgradeDacha() {
+    const lvl = getDachaLevel();
+    if (lvl >= DACHA_MAX_LEVEL) return;
+    const cost = getDachaUpgradeCost(lvl);
+    if (state.coins < cost) return;
+
+    const prevTier = getDachaTierInfo(lvl).cur.tier;
+    state.coins -= cost;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades.dacha_lvl = lvl + 1;
+
+    const newInfo = getDachaTierInfo(lvl + 1);
+    const evolved = newInfo.cur.tier > prevTier;
+
+    applyUpgradeStats(true);
+    dachaUpgradeFlash = evolved ? 1.5 : 0.75;
+    screenShake = Math.min(14, screenShake + (evolved ? 9 : 3.5));
+    sfxBuildUpgrade(evolved);
+
+    // Строительные искры и щепки вокруг дачи!
+    const bx = bgRect.x + bgRect.w * 0.14;
+    const by = bgRect.y + bgRect.h * 0.44;
+    const count = evolved ? 32 : 14;
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 70 + Math.random() * (evolved ? 230 : 140);
+      particles.push({
+        x: bx + (Math.random() - 0.5) * 90,
+        y: by + (Math.random() - 0.5) * 90,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 65,
+        size: evolved ? 6 + Math.random() * 5 : 4 + Math.random() * 3,
+        color: i % 3 === 0 ? '#fde047' : i % 3 === 1 ? '#fb923c' : '#fff5dc',
+        life: evolved ? 0.95 : 0.55,
+        maxLife: evolved ? 0.95 : 0.55,
+      });
+    }
+
+    floatingTexts.push({
+      x: Math.max(120, bx + 20),
+      y: Math.max(92, by - 45),
+      text: evolved
+        ? `НОВАЯ ДАЧА: ${newInfo.cur.name.toUpperCase()}!`
+        : `ДАЧА УР. ${lvl + 2}! +HP +Броня`,
+      color: '#fde047',
+      size: evolved ? 22 : 17,
+      vy: -36,
+      life: evolved ? 2.1 : 1.15,
+      maxLife: evolved ? 2.1 : 1.15,
+    });
+
+    updateHUD();
+    if (!shopModal.classList.contains('hidden')) renderShop();
+    markDirty(true);
+  }
+
+  // ===== 3 слота под дачные постройки вдоль участка + 6 уникальных предметов =====
+  const PROP_SLOT_COUNT = 3;
+  const PROP_DEFS = [
+    {
+      id: 'prop_bench',
+      code: 1,
+      iconKey: 'bench',
+      name: 'Бабкина лавочка',
+      role: 'Ускорение КД и Ярости',
+      baseCost: 170,
+      growth: 1.38,
+      maxLevel: 40,
+      previewImg: '/assets/prop-bench.png',
+      desc: 'Легендарная лавочка с семечками! Ускоряет перезарядку (КД) всех бабок-помощниц и замедляет спад Ярости вязания.',
+      stats: (lvl) => {
+        const safe = Math.max(1, lvl);
+        return {
+          cdBonusPct: Math.min(30, 10 + Math.floor((safe - 1) * 1.1)),
+          comboSlowPct: Math.min(45, 18 + Math.floor((safe - 1) * 1.4)),
+        };
+      },
+    },
+    {
+      id: 'prop_samovar',
+      code: 2,
+      iconKey: 'samovar',
+      name: 'Пузатый самовар',
+      role: 'Регулярное лечение отряда',
+      baseCost: 200,
+      growth: 1.38,
+      maxLevel: 40,
+      previewImg: '/assets/prop-samovar.png',
+      desc: 'Кипит с баранками и горячим чаем! Регулярно подлечивает главную бабку и заметно ускоряет лечение Яростной бабки на слоте.',
+      stats: (lvl) => {
+        const safe = Math.max(1, lvl);
+        return {
+          healPct: Math.min(9, 3.2 + (safe - 1) * 0.28),
+          interval: Math.max(4.2, 6.6 - (safe - 1) * 0.1),
+          tankHealBonusPct: Math.min(45, 15 + Math.floor((safe - 1) * 1.5)),
+        };
+      },
+    },
+    {
+      id: 'prop_scarecrow',
+      code: 3,
+      iconKey: 'scarecrow',
+      name: 'Дачное пугало',
+      role: 'Замедление и ослабление зомби',
+      baseCost: 220,
+      growth: 1.38,
+      maxLevel: 40,
+      previewImg: '/assets/prop-scarecrow.png',
+      desc: 'Пугает зомби в ушанке и телогрейке! Все зомби на дорожке идут медленнее и бьют слабее.',
+      stats: (lvl) => {
+        const safe = Math.max(1, lvl);
+        return {
+          slowPct: Math.min(26, 10 + Math.floor((safe - 1) * 0.85)),
+          weakenPct: Math.min(22, 8 + Math.floor((safe - 1) * 0.7)),
+        };
+      },
+    },
+    {
+      id: 'prop_barrels',
+      code: 4,
+      iconKey: 'barrel',
+      name: 'Бочка с солениями',
+      role: 'Бонус монет + золотой доход',
+      baseCost: 210,
+      growth: 1.39,
+      maxLevel: 40,
+      previewImg: '/assets/prop-barrels.png',
+      desc: 'Огурчики и помидорки на продажу! Увеличивает монеты со всех зомби и боссов, а из бочки сама выпрыгивает золотая монета.',
+      stats: (lvl) => {
+        const safe = Math.max(1, lvl);
+        return {
+          coinBonusPct: Math.min(60, 15 + Math.floor((safe - 1) * 2.2)),
+          dropInterval: Math.max(4.8, 8.2 - (safe - 1) * 0.14),
+        };
+      },
+    },
+    {
+      id: 'prop_mangal',
+      code: 5,
+      iconKey: 'mangal',
+      name: 'Боевой мангал',
+      role: 'Шанс крита + урон по боссам',
+      baseCost: 250,
+      growth: 1.39,
+      maxLevel: 40,
+      previewImg: '/assets/prop-mangal.png',
+      desc: 'Аромат шашлыка заряжает отряд! Даёт бонус к шансу супер-крита спиц и усиливает весь урон по БОССАМ.',
+      stats: (lvl) => {
+        const safe = Math.max(1, lvl);
+        return {
+          critPct: Math.min(22, 6 + Math.floor((safe - 1) * 0.85)),
+          bossDmgPct: Math.min(48, 15 + Math.floor((safe - 1) * 1.7)),
+        };
+      },
+    },
+    {
+      id: 'prop_thorns',
+      code: 6,
+      iconKey: 'thorn',
+      name: 'Колючий крыжовник',
+      role: 'Урон команды + ответные шипы',
+      baseCost: 240,
+      growth: 1.39,
+      maxLevel: 40,
+      previewImg: '/assets/prop-thorns.png',
+      desc: 'Колючие дачные заросли! Увеличивают урон спиц и всех бабок, а зомби при каждом ударе колются и получают урон обратно.',
+      stats: (lvl) => {
+        const safe = Math.max(1, lvl);
+        return {
+          dmgBonusPct: Math.min(36, 10 + Math.floor((safe - 1) * 1.3)),
+          thornsPct: Math.min(45, 16 + Math.floor((safe - 1) * 1.4)),
+        };
+      },
+    },
+  ];
+
+  const propSlotRuntime = Array.from({ length: PROP_SLOT_COUNT }, (_, idx) => ({
+    slotIndex: idx,
+    x: 380 + idx * 140,
+    feetY: 290,
+    width: 96,
+    height: 96,
+    hovered: false,
+    timer: 2.5 + idx * 0.9,
+    pulse: 0,
+  }));
+
+  let activePropSlotIndex = null;
+  let selectedPropId = 'prop_bench';
+
+  function getPropById(id) {
+    return PROP_DEFS.find((p) => p.id === id) || null;
+  }
+
+  function getPropByCode(code) {
+    return PROP_DEFS.find((p) => p.code === Number(code)) || null;
+  }
+
+  function getPropLevel(propId) {
+    return getUpgradeLevel(propId);
+  }
+
+  function getPropCost(def, lvl) {
+    return Math.round(def.baseCost * Math.pow(def.growth, lvl));
+  }
+
+  function getPropSlotDef(slotIdx) {
+    const code = getUpgradeLevel(`prop_slot_${slotIdx}`);
+    const def = getPropByCode(code);
+    if (!def || getPropLevel(def.id) <= 0) return null;
+    return def;
+  }
+
+  function findSlotOfProp(propId) {
+    const def = getPropById(propId);
+    if (!def) return -1;
+    for (let i = 0; i < PROP_SLOT_COUNT; i++) {
+      if (getUpgradeLevel(`prop_slot_${i}`) === def.code && getPropLevel(propId) > 0) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function getActiveYardBonuses() {
+    let cdMult = 1.0;
+    let comboDecayMult = 1.0;
+    let zombieSlowMult = 1.0;
+    let enemyDmgMult = 1.0;
+    let coinMult = 1.0;
+    let critAdd = 0;
+    let bossDmgMult = 1.0;
+    let dmgMult = 1.0;
+    let thornsPct = 0;
+    let tankHealMult = 1.0;
+
+    for (let i = 0; i < PROP_SLOT_COUNT; i++) {
+      const def = getPropSlotDef(i);
+      if (!def) continue;
+      const lvl = getPropLevel(def.id);
+      const st = def.stats(lvl);
+      if (def.id === 'prop_bench') {
+        cdMult *= 1 + st.cdBonusPct / 100;
+        comboDecayMult *= 1 - st.comboSlowPct / 100;
+      } else if (def.id === 'prop_samovar') {
+        tankHealMult *= 1 + st.tankHealBonusPct / 100;
+      } else if (def.id === 'prop_scarecrow') {
+        zombieSlowMult *= 1 - st.slowPct / 100;
+        enemyDmgMult *= 1 - st.weakenPct / 100;
+      } else if (def.id === 'prop_barrels') {
+        coinMult *= 1 + st.coinBonusPct / 100;
+      } else if (def.id === 'prop_mangal') {
+        critAdd += st.critPct / 100;
+        bossDmgMult *= 1 + st.bossDmgPct / 100;
+      } else if (def.id === 'prop_thorns') {
+        dmgMult *= 1 + st.dmgBonusPct / 100;
+        thornsPct += st.thornsPct / 100;
+      }
+    }
+    return {
+      cdMult,
+      comboDecayMult,
+      zombieSlowMult,
+      enemyDmgMult,
+      coinMult,
+      critAdd,
+      bossDmgMult,
+      dmgMult,
+      thornsPct,
+      tankHealMult,
+    };
+  }
+
+  function assignPropToSlot(propId, slotIdx) {
+    const def = getPropById(propId);
+    if (!def || slotIdx < 0 || slotIdx >= PROP_SLOT_COUNT) return;
+    if (!state.upgrades) state.upgrades = {};
+    for (let i = 0; i < PROP_SLOT_COUNT; i++) {
+      if (getUpgradeLevel(`prop_slot_${i}`) === def.code) {
+        state.upgrades[`prop_slot_${i}`] = 0;
+      }
+    }
+    state.upgrades[`prop_slot_${slotIdx}`] = def.code;
+    propSlotRuntime[slotIdx].pulse = 0.7;
+    sfxBuildUpgrade(false);
+    updateHUD();
+    markDirty(true);
+  }
+
+  function removePropFromSlot(slotIdx) {
+    if (slotIdx < 0 || slotIdx >= PROP_SLOT_COUNT) return;
+    if (!state.upgrades) state.upgrades = {};
+    state.upgrades[`prop_slot_${slotIdx}`] = 0;
+    updateHUD();
+    if (!slotModal.classList.contains('hidden')) renderPropSlotModal();
+    markDirty(true);
+  }
+
+  function buyOrUpgradeProp(propId, targetSlotIdx = null) {
+    const def = getPropById(propId);
+    if (!def) return;
+    const lvl = getPropLevel(propId);
+    if (lvl >= def.maxLevel) return;
+    const cost = getPropCost(def, lvl);
+    if (state.coins < cost) return;
+
+    state.coins -= cost;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades[propId] = lvl + 1;
+
+    let placedSlot = findSlotOfProp(propId);
+    if (targetSlotIdx !== null && targetSlotIdx >= 0 && targetSlotIdx < PROP_SLOT_COUNT) {
+      assignPropToSlot(propId, targetSlotIdx);
+      placedSlot = targetSlotIdx;
+    } else if (placedSlot === -1) {
+      const free = propSlotRuntime.findIndex((_, i) => !getPropSlotDef(i));
+      if (free !== -1) {
+        assignPropToSlot(propId, free);
+        placedSlot = free;
+      }
+    } else {
+      sfxBuildUpgrade(false);
+    }
+
+    if (placedSlot !== -1) {
+      const pr = propSlotRuntime[placedSlot];
+      pr.pulse = 0.85;
+      floatingTexts.push({
+        x: pr.x,
+        y: pr.feetY - pr.height - 10,
+        text: lvl === 0 ? `${def.name.toUpperCase()}!` : `УР. ${lvl + 1}!`,
+        color: '#fde047',
+        size: 16,
+        vy: -42,
+        life: 1.0,
+        maxLife: 1.0,
+      });
+    }
+
+    updateHUD();
+    if (!slotModal.classList.contains('hidden')) renderPropSlotModal();
+    markDirty(true);
+  }
+
+  function openPropSlotModal(slotIdx) {
+    stopHeroDialogue();
+    activeSlotIndex = null;
+    activePropSlotIndex = slotIdx;
+    const cur = getPropSlotDef(slotIdx);
+    selectedPropId = cur ? cur.id : 'prop_bench';
+    slotModal.classList.remove('hidden');
+    renderPropSlotModal();
+  }
+
+  function renderPropSlotModal() {
+    if (activePropSlotIndex === null || !slotModalBody) return;
+    const slotIdx = activePropSlotIndex;
+    slotModalTitle.innerHTML = `<span>${ico('hammer')}</span> Участок #${slotIdx + 1} — Дачная постройка`;
+    slotModalBody.innerHTML = '';
+
+    const grid = document.createElement('div');
+    grid.className = 'roster-cards-grid';
+
+    for (const def of PROP_DEFS) {
+      const lvl = getPropLevel(def.id);
+      const placedIdx = findSlotOfProp(def.id);
+      const isSelected = def.id === selectedPropId;
+      const isHere = placedIdx === slotIdx;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'roster-card' + (isSelected ? ' selected' : '') + (isHere ? ' placed-here' : '');
+
+      let tagHtml = `${formatNum(getPropCost(def, 0))} <i style="width:12px;height:12px;display:inline-flex">${ico('coin')}</i>`;
+      let tagCls = '';
+      if (isHere) {
+        tagHtml = `Тут • Ур.${lvl}`;
+        tagCls = ' tag-here';
+      } else if (placedIdx !== -1) {
+        tagHtml = `Участок #${placedIdx + 1}`;
+      } else if (lvl > 0) {
+        tagHtml = `Ур.${lvl}`;
+      }
+
+      card.innerHTML = `
+        <div class="roster-card-thumb"><img src="${def.previewImg}" alt="${def.name}" /></div>
+        <div class="roster-card-name">${def.name}</div>
+        <span class="roster-card-tag${tagCls}">${tagHtml}</span>
+      `;
+      card.addEventListener('click', () => {
+        selectedPropId = def.id;
+        renderPropSlotModal();
+      });
+      grid.appendChild(card);
+    }
+    slotModalBody.appendChild(grid);
+
+    const def = getPropById(selectedPropId) || PROP_DEFS[0];
+    const lvl = getPropLevel(def.id);
+    const isBought = lvl > 0;
+    const isMax = lvl >= def.maxLevel;
+    const cost = getPropCost(def, lvl);
+    const placedIdx = findSlotOfProp(def.id);
+    const isHere = placedIdx === slotIdx;
+    const st = def.stats(Math.max(1, lvl));
+
+    let chipsHtml = '';
+    if (def.id === 'prop_bench') {
+      chipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> КД бабок +${st.cdBonusPct}%</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Спад Ярости -${st.comboSlowPct}%</span>
+      `;
+    } else if (def.id === 'prop_samovar') {
+      chipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('heart')}</span> +${st.healPct.toFixed(1)}% HP раз в ${st.interval.toFixed(1)}с</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('cane')}</span> Хил танка +${st.tankHealBonusPct}%</span>
+      `;
+    } else if (def.id === 'prop_scarecrow') {
+      chipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('scarecrow')}</span> Скорость зомби -${st.slowPct}%</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('shield')}</span> Урон зомби -${st.weakenPct}%</span>
+      `;
+    } else if (def.id === 'prop_barrels') {
+      chipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('coin')}</span> Монеты +${st.coinBonusPct}%</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Монетка раз в ${st.dropInterval.toFixed(1)}с</span>
+      `;
+    } else if (def.id === 'prop_mangal') {
+      chipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('bolt')}</span> Шанс крита +${st.critPct}%</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> По БОССАМ +${st.bossDmgPct}%</span>
+      `;
+    } else if (def.id === 'prop_thorns') {
+      chipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('needles')}</span> Урон отряда +${st.dmgBonusPct}%</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('thorn')}</span> Шипы ${st.thornsPct}%</span>
+      `;
+    }
+
+    const showcase = document.createElement('div');
+    showcase.className = 'hero-showcase';
+    showcase.innerHTML = `
+      <div class="hero-model-stage"><img src="${def.previewImg}" alt="${def.name}" class="hero-model-img" style="max-height:135px;object-fit:contain;" /></div>
+      <div class="hero-details-col">
+        <div class="hero-header-row">
+          <h3><span class="inline-ico">${ico(def.iconKey)}</span> ${def.name}</h3>
+          <span class="shop-item-lvl">${isBought ? `Ур. ${lvl}/${def.maxLevel}` : def.role}</span>
+        </div>
+        <div class="hero-ability-desc">${def.desc}</div>
+        <div class="slot-summary-stats">
+          ${chipsHtml}
+          <span class="slot-stat-chip"><span class="inline-ico">${ico('coin')}</span> ${formatNum(state.coins)}</span>
+        </div>
+      </div>
+    `;
+    slotModalBody.appendChild(showcase);
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'slot-actions-row';
+
+    if (!isBought) {
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'btn-buy slot-action-btn';
+      buyBtn.innerHTML = `Построить на участок #${slotIdx + 1} (${formatNum(cost)} <span class="inline-ico">${ico('coin')}</span>)`;
+      buyBtn.disabled = state.coins < cost;
+      buyBtn.addEventListener('click', () => buyOrUpgradeProp(def.id, slotIdx));
+      actionsRow.appendChild(buyBtn);
+    } else {
+      if (!isHere) {
+        const placeBtn = document.createElement('button');
+        placeBtn.type = 'button';
+        placeBtn.className = 'btn-buy slot-action-btn';
+        placeBtn.textContent = `Поставить сюда (участок #${slotIdx + 1})`;
+        placeBtn.addEventListener('click', () => {
+          assignPropToSlot(def.id, slotIdx);
+          renderPropSlotModal();
+        });
+        actionsRow.appendChild(placeBtn);
+      }
+
+      const upgBtn = document.createElement('button');
+      upgBtn.type = 'button';
+      upgBtn.className = 'btn-buy slot-action-btn' + (isMax ? ' maxed' : '');
+      if (isMax) {
+        upgBtn.textContent = 'МАКС. УРОВЕНЬ';
+        upgBtn.disabled = true;
+      } else {
+        upgBtn.innerHTML = `Улучшить до ур. ${lvl + 1} (${formatNum(cost)} <span class="inline-ico">${ico('coin')}</span>)`;
+        upgBtn.disabled = state.coins < cost;
+        upgBtn.addEventListener('click', () => buyOrUpgradeProp(def.id, isHere ? slotIdx : null));
+      }
+      actionsRow.appendChild(upgBtn);
+
+      if (isHere) {
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn-remove-slot';
+        rmBtn.textContent = 'Убрать';
+        rmBtn.addEventListener('click', () => removePropFromSlot(slotIdx));
+        actionsRow.appendChild(rmBtn);
+      }
+    }
+
+    slotModalBody.appendChild(actionsRow);
   }
 
   function applyUpgradeStats(healFromShawl = false) {
@@ -1457,6 +2054,7 @@
   }
 
   function openSlotModal(slotIdx, preselectHeroId = null) {
+    activePropSlotIndex = null;
     activeSlotIndex = slotIdx;
     const currentInSlot = getSlotHero(slotIdx);
     selectedHeroId = preselectHeroId || (currentInSlot ? currentInSlot.id : 'hero_tatyana');
@@ -1467,6 +2065,7 @@
   function closeSlotModal() {
     stopHeroDialogue();
     activeSlotIndex = null;
+    activePropSlotIndex = null;
     slotModal.classList.add('hidden');
   }
 
@@ -1989,6 +2588,30 @@
       rt.padH = Math.max(isCompact ? 18 : 22, Math.round(allyW * 0.30));
     });
 
+    // 3 строительных слота вдоль газона перед грядками (не перекрывают ни бабок, ни дорожку зомби!)
+    const propXs = [0.42, 0.59, 0.76];
+    const propFeetY = Math.min(pathBounds.topY - 2, bgRect.y + bgRect.h * 0.618);
+    const propH = Math.round(Math.max(isCompact ? 56 : 78, Math.min(124, bgRect.h * 0.165)));
+    propSlotRuntime.forEach((pr, idx) => {
+      const rawX = bgRect.x + bgRect.w * propXs[idx];
+      pr.x = Math.max(granny.x + granny.width * 0.85, Math.min(viewW - 44, rawX));
+      pr.feetY = Math.max(isShortLandscape ? 88 : 110, propFeetY);
+      pr.height = propH;
+      pr.width = Math.round(propH * 0.96);
+    });
+
+    // Кнопка улучшения Дачи прямо возле дома (удобно кликать с ПК и телефона, не мешает верхнему HUD и слотам!)
+    const btnW = isCompact || isShortLandscape ? 94 : 114;
+    const btnH = isCompact || isShortLandscape ? 46 : 54;
+    const topSafeY = isShortLandscape ? 62 : isCompact ? 68 : 74;
+    const desiredY = Math.max(topSafeY, Math.min(slotRuntime[0].y - slotRuntime[0].height * 0.55 - btnH - 6, bgRect.y + bgRect.h * 0.16));
+    dachaBtnRect = {
+      x: Math.max(10, Math.min(viewW * 0.16, bgRect.x + bgRect.w * 0.02 + 8)),
+      y: Math.max(topSafeY, desiredY),
+      w: btnW,
+      h: btnH,
+    };
+
     // Обновляем масштаб уже идущих зомби
     for (const z of zombies) {
       const zScale = z.scaleMult || 1.0;
@@ -2100,7 +2723,10 @@
   }
 
   function getTeamDamageMultiplier() {
-    return coffeeBuffTimer > 0 ? coffeeBuffDmgMult : 1.0;
+    const coffee = coffeeBuffTimer > 0 ? coffeeBuffDmgMult : 1.0;
+    const dachaTierMult = 1 + (getDachaTierInfo().cur.dmgBonusPct || 0) / 100;
+    const yb = getActiveYardBonuses();
+    return coffee * dachaTierMult * yb.dmgMult;
   }
 
   function getCurrentClickDamage() {
@@ -2290,7 +2916,12 @@
   function damageGranny(amount, attackerZombie) {
     if (isGameOver) return;
 
-    granny.hp = Math.max(0, granny.hp - amount);
+    // Броня Дачи + ослабление зомби от Дачного пугала
+    const yb = getActiveYardBonuses();
+    const dachaArmor = getDachaArmor();
+    const finalAmt = Math.max(1, Math.round(amount * (1 - dachaArmor) * yb.enemyDmgMult));
+
+    granny.hp = Math.max(0, granny.hp - finalAmt);
     granny.hitFlash = 0.22;
     granny.hurtShake = 11;
     screenDamageFlash = 0.35;
@@ -2298,13 +2929,19 @@
     floatingTexts.push({
       x: granny.x + (Math.random() - 0.5) * 30,
       y: granny.y - granny.height * 0.45,
-      text: `-${formatNum(amount)}`,
+      text: `-${formatNum(finalAmt)}`,
       color: '#f87171',
       size: 20,
       vy: -65,
       life: 0.85,
       maxLife: 0.85,
     });
+
+    // Ответные шипы «Колючего крыжовника» ранят атакующего зомби!
+    if (attackerZombie && yb.thornsPct > 0 && zombies.includes(attackerZombie)) {
+      const thornDmg = Math.max(2, Math.round(finalAmt * yb.thornsPct + state.clickDamage * 0.35));
+      damageZombie(attackerZombie, thornDmg, false, true, { silent: true, extraKnockback: 6 });
+    }
 
     // Красные искры удара
     const impactX = granny.x + granny.width * 0.25;
@@ -2828,7 +3465,14 @@
     // Если на зомби висит «Долларовый ожог» от АнтиБайден — он получает повышенный урон от ВСЕХ атак!
     let finalDamage = damage;
     if (zombie.dollarBurnTimer > 0 && !(projOpts && projOpts.isBurn)) {
-      finalDamage = Math.round(damage * (1 + (zombie.dollarVulnPct || 0.25)));
+      finalDamage = Math.round(finalDamage * (1 + (zombie.dollarVulnPct || 0.25)));
+    }
+    // Бонус «Боевого мангала» к урону по БОССАМ!
+    if (zombie.isBoss) {
+      const yb = getActiveYardBonuses();
+      if (yb.bossDmgMult > 1) {
+        finalDamage = Math.round(finalDamage * yb.bossDmgMult);
+      }
     }
     zombie.hp -= finalDamage;
     zombie.hitFlash = 0.14;
@@ -3474,15 +4118,21 @@
     const lvl = getHeroLevel('hero_furious');
     const fs = getFuriousStats(lvl);
 
-    // В режиме ЯРОСТИ адреналин снижает входящий урон на 45%, чтобы бабка не падала сразу после крика!
-    const effectiveAmt =
-      tk.mode === 'rage'
-        ? Math.max(1, Math.round(amount * (1 - (fs.rageDmgReduction || 0.45))))
-        : amount;
+    // Броня Дачи + ослабление Пугала + -45% урона в ЯРОСТИ!
+    const yb = getActiveYardBonuses();
+    const baseMit = (1 - getDachaArmor()) * yb.enemyDmgMult;
+    const rageMit = tk.mode === 'rage' ? 1 - (fs.rageDmgReduction || 0.45) : 1;
+    const effectiveAmt = Math.max(1, Math.round(amount * baseMit * rageMit));
 
     tk.hp = Math.max(0, tk.hp - effectiveAmt);
     tk.hitFlash = 0.2;
     tk.hurtShake = 9;
+
+    // Ответные шипы «Колючего крыжовника» работают и на Яростной бабке!
+    if (attackerZombie && yb.thornsPct > 0 && zombies.includes(attackerZombie)) {
+      const thornDmg = Math.max(2, Math.round(effectiveAmt * yb.thornsPct + state.clickDamage * 0.35));
+      damageZombie(attackerZombie, thornDmg, false, true, { silent: true, extraKnockback: 6 });
+    }
 
     floatingTexts.push({
       x: tk.x + (Math.random() - 0.5) * 20,
@@ -3567,12 +4217,13 @@
       return;
     }
 
-    // 2. Режим отдыха и лечения на своём слоте (ускоряется кофе Татьяны!)
+    // 2. Режим отдыха и лечения на своём слоте (ускоряется кофе Татьяны и Пузатым самоваром!)
     if (tk.mode === 'heal') {
       tk.x = rt.x;
       tk.feetY = rt.feetY;
       tk.facing = 1;
-      tk.healTimer += dt * teamCdMult;
+      const ybHeal = getActiveYardBonuses();
+      tk.healTimer += dt * teamCdMult * ybHeal.tankHealMult;
       const p = Math.min(1, tk.healTimer / fs.healTime);
       tk.hp = Math.round(tk.healStartHp + (tk.maxHp - tk.healStartHp) * p);
       if (Math.random() < dt * 3.5) {
@@ -3730,7 +4381,68 @@
         coffeeBuffDmgMult = 1.0;
       }
     }
-    const teamCdMult = coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1.0;
+    const yb = getActiveYardBonuses();
+    const teamCdMult = (coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1.0) * yb.cdMult;
+
+    // Живая атмосфера дачи (облака, бабочки, дымок из трубы, пар самовара, искры мангала)
+    updateAmbientDacha(dt);
+
+    // Регенерация HP главной бабки от прокачанной Дачи
+    const dachaRegenPct = getDachaRegenPctPerSec();
+    if (!wavesStopped && dachaRegenPct > 0 && granny.hp > 0 && granny.hp < granny.maxHp) {
+      granny.hp = Math.min(granny.maxHp, granny.hp + granny.maxHp * (dachaRegenPct / 100) * dt);
+    }
+
+    // Периодические эффекты дачных построек на 3 слотах (лечение Самовара + золотые монетки из Бочки солений!)
+    for (let pi = 0; pi < PROP_SLOT_COUNT; pi++) {
+      const pr = propSlotRuntime[pi];
+      if (pr.pulse > 0) pr.pulse = Math.max(0, pr.pulse - dt);
+      const pDef = getPropSlotDef(pi);
+      if (!pDef) continue;
+      const pLvl = getPropLevel(pDef.id);
+      const pst = pDef.stats(pLvl);
+
+      if (pDef.id === 'prop_samovar' && !wavesStopped) {
+        pr.timer -= dt;
+        if (pr.timer <= 0) {
+          pr.timer = pst.interval;
+          pr.pulse = 0.55;
+          if (granny.hp < granny.maxHp) {
+            const healAmt = Math.max(4, Math.round(granny.maxHp * (pst.healPct / 100)));
+            granny.hp = Math.min(granny.maxHp, granny.hp + healAmt);
+            floatingTexts.push({
+              x: granny.x,
+              y: granny.y - granny.height * 0.56,
+              text: `+${formatNum(healAmt)} HP`,
+              color: '#4ade80',
+              size: 15,
+              vy: -42,
+              life: 0.95,
+              maxLife: 0.95,
+            });
+            updateHUD();
+          }
+        }
+      } else if (pDef.id === 'prop_barrels' && !wavesStopped && zombies.length > 0) {
+        pr.timer -= dt;
+        if (pr.timer <= 0) {
+          pr.timer = pst.dropInterval;
+          pr.pulse = 0.6;
+          const bonusCoinVal = Math.max(5, Math.round(calcZombieCoinReward() * 1.15 * getCoinBonusMultiplier()));
+          coins.push({
+            x: pr.x,
+            y: pr.feetY - pr.height * 0.65,
+            vx: (Math.random() - 0.5) * 90,
+            vy: -165 - Math.random() * 55,
+            groundY: pr.feetY + 4,
+            value: bonusCoinVal,
+            age: 0.25,
+            magnet: false,
+            radius: 13,
+          });
+        }
+      }
+    }
 
     // Волны аромата кофе
     for (let i = coffeeWaves.length - 1; i >= 0; i--) {
@@ -3747,7 +4459,7 @@
     if (comboEnergy > 0) {
       const teaLvl = getUpgradeLevel('hot_tea');
       const coffeeDecayShield = coffeeBuffTimer > 0 ? 0.55 : 1.0;
-      const decayMult = Math.max(0.42, 1 - teaLvl * 0.08) * coffeeDecayShield;
+      const decayMult = Math.max(0.32, 1 - teaLvl * 0.08) * coffeeDecayShield * yb.comboDecayMult;
       const decayRate = (24 + comboEnergy * 0.22) * decayMult;
       comboEnergy = Math.max(0, comboEnergy - decayRate * dt);
       updateHUD();
@@ -3871,9 +4583,10 @@
     // Движение зомби прямо к бабке (или к Яростной бабке-танку!), способности, оглушение, поджог, анимация шага и атака!
     const grannyEdgeX = granny.x + granny.width * 0.38;
     const activeTank = getActiveTankSlot();
+    const yardSlow = yb.zombieSlowMult || 1.0;
     for (let zi = zombies.length - 1; zi >= 0; zi--) {
       const z = zombies[zi];
-      const slowMult = z.slowTimer > 0 ? 0.65 : 1.0;
+      const slowMult = (z.slowTimer > 0 ? 0.65 : 1.0) * yardSlow;
       if (z.slowTimer > 0) z.slowTimer = Math.max(0, z.slowTimer - dt);
       if (z.healFlash > 0) z.healFlash = Math.max(0, z.healFlash - dt);
 
@@ -4565,16 +5278,428 @@
     }
   }
 
+  // ===== Живая атмосфера дачи (облака, бабочки, дымок из трубы, пар самовара, искры мангала) =====
+  const skyClouds = [
+    { xFrac: 0.18, yFrac: 0.08, scale: 1.0, speed: 0.0045 },
+    { xFrac: 0.56, yFrac: 0.13, scale: 0.82, speed: 0.0034 },
+    { xFrac: 0.86, yFrac: 0.07, scale: 1.15, speed: 0.0052 },
+  ];
+  const butterflies = [
+    { baseX: 0.36, baseY: 0.54, phase: 0.3, speed: 1.35, color: '#fde047', wingColor: '#fb923c' },
+    { baseX: 0.68, baseY: 0.52, phase: 2.4, speed: 1.15, color: '#f472b6', wingColor: '#fef08a' },
+    { baseX: 0.84, baseY: 0.88, phase: 4.5, speed: 1.5,  color: '#60a5fa', wingColor: '#e0f2fe' },
+  ];
+  const ambientSmoke = [];
+
+  function updateAmbientDacha(dt) {
+    if (dachaUpgradeFlash > 0) {
+      dachaUpgradeFlash = Math.max(0, dachaUpgradeFlash - dt);
+    }
+
+    for (const cl of skyClouds) {
+      cl.xFrac += cl.speed * dt;
+      if (cl.xFrac > 1.16) cl.xFrac = -0.16;
+    }
+
+    for (const bf of butterflies) {
+      bf.phase += bf.speed * dt;
+    }
+
+    // Дымок из трубы дачи (начиная со Стадии 3 — кирпичная дача и выше!)
+    const tier = getDachaTierInfo().cur.tier;
+    if (tier >= 3 && Math.random() < dt * 2.4) {
+      const chimX = tier >= 4 ? bgRect.x + bgRect.w * 0.145 : bgRect.x + bgRect.w * 0.165;
+      const chimY = tier >= 4 ? bgRect.y + bgRect.h * 0.12 : bgRect.y + bgRect.h * 0.17;
+      ambientSmoke.push({
+        x: chimX + (Math.random() - 0.5) * 6,
+        y: chimY,
+        vx: 10 + Math.random() * 12,
+        vy: -22 - Math.random() * 14,
+        size: 6 + Math.random() * 4,
+        grow: 10,
+        color: 'rgba(245, 240, 232, 0.52)',
+        life: 2.1,
+        maxLife: 2.1,
+      });
+    }
+
+    // Живой пар из Самовара и дымок/искры над Мангалом!
+    for (let i = 0; i < PROP_SLOT_COUNT; i++) {
+      const def = getPropSlotDef(i);
+      if (!def) continue;
+      const pr = propSlotRuntime[i];
+      if (def.id === 'prop_samovar' && Math.random() < dt * 3.8) {
+        ambientSmoke.push({
+          x: pr.x + (Math.random() - 0.5) * 8,
+          y: pr.feetY - pr.height * 0.92,
+          vx: (Math.random() - 0.5) * 10 + 4,
+          vy: -28 - Math.random() * 16,
+          size: 4 + Math.random() * 3,
+          grow: 7,
+          color: 'rgba(255, 252, 245, 0.62)',
+          life: 1.35,
+          maxLife: 1.35,
+        });
+      } else if (def.id === 'prop_mangal') {
+        if (Math.random() < dt * 3.2) {
+          ambientSmoke.push({
+            x: pr.x + (Math.random() - 0.5) * 24,
+            y: pr.feetY - pr.height * 0.65,
+            vx: 6 + (Math.random() - 0.5) * 12,
+            vy: -26 - Math.random() * 14,
+            size: 5 + Math.random() * 4,
+            grow: 8,
+            color: 'rgba(226, 222, 214, 0.42)',
+            life: 1.5,
+            maxLife: 1.5,
+          });
+        }
+        if (Math.random() < dt * 4.5) {
+          ambientSmoke.push({
+            x: pr.x + (Math.random() - 0.5) * 26,
+            y: pr.feetY - pr.height * 0.58,
+            vx: (Math.random() - 0.5) * 22,
+            vy: -42 - Math.random() * 28,
+            size: 2.2 + Math.random() * 1.6,
+            grow: -1,
+            color: Math.random() < 0.5 ? '#fde047' : '#fb923c',
+            life: 0.7,
+            maxLife: 0.7,
+          });
+        }
+      }
+    }
+
+    for (let i = ambientSmoke.length - 1; i >= 0; i--) {
+      const s = ambientSmoke[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        ambientSmoke.splice(i, 1);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.size = Math.max(1, s.size + s.grow * dt);
+    }
+  }
+
+  function drawYardProps() {
+    const t = performance.now() * 0.001;
+    for (let i = 0; i < PROP_SLOT_COUNT; i++) {
+      const pr = propSlotRuntime[i];
+      const def = getPropSlotDef(i);
+      const lvl = def ? getPropLevel(def.id) : 0;
+      const canUpgrade = def && lvl < def.maxLevel && state.coins >= getPropCost(def, lvl);
+      const canBuyAny = !def && PROP_DEFS.some((p) => getPropLevel(p.id) > 0 || state.coins >= getPropCost(p, 0));
+
+      if (!def) {
+        // Аккуратная строительная табличка на газоне (как пустой слот в Grow Castle!)
+        ctx.save();
+        const cx = pr.x;
+        const cy = pr.feetY - 12;
+        ctx.fillStyle = 'rgba(42, 22, 9, 0.52)';
+        ctx.strokeStyle = pr.hovered ? '#fde047' : canBuyAny ? '#86efac' : 'rgba(255, 226, 155, 0.55)';
+        ctx.lineWidth = pr.hovered ? 2.8 : 1.8;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.ellipse(cx, pr.feetY, 30, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = pr.hovered ? '#5c940d' : canBuyAny ? '#3d811c' : '#6c431f';
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 4, 13.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff9e6';
+        ctx.font = '900 18px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+', cx, cy - 3);
+
+        const tag = `Участок #${i + 1}`;
+        ctx.font = '800 10px "Nunito", "Segoe UI", sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(20, 10, 4, 0.88)';
+        ctx.strokeText(tag, cx, pr.feetY + 7);
+        ctx.fillStyle = pr.hovered || canBuyAny ? '#fde047' : '#e8d4b4';
+        ctx.fillText(tag, cx, pr.feetY + 7);
+        ctx.restore();
+        continue;
+      }
+
+      // Установленная дачная постройка с мягкой тенью и живой анимацией!
+      const spr = window.SPRITES.props && window.SPRITES.props[def.id];
+      const sway = def.id === 'prop_scarecrow' ? Math.sin(t * 2.1 + i) * 0.055 : 0;
+      const bounceScale = pr.pulse > 0 ? 1 + Math.sin(pr.pulse * Math.PI) * 0.12 : 1;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(18, 12, 6, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(pr.x, pr.feetY + 2, pr.width * 0.44, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Лёгкое мерцание углей под Боевым мангалом
+      if (def.id === 'prop_mangal') {
+        const glow = 0.22 + Math.sin(t * 9) * 0.08;
+        ctx.fillStyle = `rgba(251, 146, 60, ${glow})`;
+        ctx.beginPath();
+        ctx.ellipse(pr.x, pr.feetY - pr.height * 0.48, pr.width * 0.48, pr.height * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.translate(pr.x, pr.feetY + 2);
+      ctx.rotate(sway);
+      ctx.scale(bounceScale, bounceScale);
+
+      if (pr.hovered) {
+        ctx.filter = 'brightness(1.14) drop-shadow(0 0 6px rgba(253, 224, 71, 0.8))';
+      }
+
+      if (spr) {
+        const aspect = spr.naturalWidth / Math.max(1, spr.naturalHeight);
+        const hMult = def.id === 'prop_scarecrow' ? 1.12 : def.id === 'prop_samovar' ? 0.98 : 0.94;
+        const dh = pr.height * hMult;
+        const dw = dh * aspect;
+        ctx.drawImage(spr, -dw / 2, -dh, dw, dh);
+      }
+      ctx.filter = 'none';
+      ctx.restore();
+
+      // Мини-табличка уровня постройки
+      ctx.save();
+      const lvlTag = `Ур.${lvl}` + (canUpgrade ? ' +' : '');
+      ctx.font = '800 10px "Nunito", "Segoe UI", sans-serif';
+      const pw = Math.max(40, ctx.measureText(lvlTag).width + 12);
+      const ph = 15;
+      ctx.fillStyle = canUpgrade ? '#3d811c' : '#4b2910';
+      ctx.strokeStyle = pr.hovered ? '#fde047' : '#241206';
+      ctx.lineWidth = 1.8;
+      roundRect(ctx, pr.x - pw / 2, pr.feetY - 2, pw, ph, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = canUpgrade ? '#fff5d6' : '#ffe89e';
+      ctx.fillText(lvlTag, pr.x, pr.feetY + ph / 2 - 1.5);
+      ctx.restore();
+    }
+  }
+
+  function drawDachaUpgradeButton() {
+    const lvl = getDachaLevel();
+    const isMax = lvl >= DACHA_MAX_LEVEL;
+    const cost = getDachaUpgradeCost(lvl);
+    const canAfford = !isMax && state.coins >= cost;
+    const { cur, next } = getDachaTierInfo(lvl);
+    const { x, y, w, h } = dachaBtnRect;
+    const pulse = canAfford ? 1 + Math.sin(performance.now() * 0.006) * 0.025 : 1;
+
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.scale(pulse, pulse);
+    ctx.translate(-(x + w / 2), -(y + h / 2));
+
+    // Мягкая тень под кнопкой
+    ctx.fillStyle = 'rgba(18, 10, 4, 0.45)';
+    roundRect(ctx, x, y + 3, w, h, 10);
+    ctx.fill();
+
+    // Глянцевая дачно-деревянная / зелёная кнопка
+    const bgGrad = ctx.createLinearGradient(x, y, x, y + h);
+    if (isMax) {
+      bgGrad.addColorStop(0, '#f59e0b');
+      bgGrad.addColorStop(1, '#b45309');
+    } else if (canAfford) {
+      bgGrad.addColorStop(0, dachaBtnHovered ? '#65a30d' : '#529b1c');
+      bgGrad.addColorStop(1, '#2b6b12');
+    } else {
+      bgGrad.addColorStop(0, dachaBtnHovered ? '#7a4b25' : '#61391a');
+      bgGrad.addColorStop(1, '#3b210d');
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.strokeStyle = dachaBtnHovered || canAfford ? '#fde047' : '#241206';
+    ctx.lineWidth = dachaBtnHovered ? 2.8 : 2.2;
+    roundRect(ctx, x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Верхний блик
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    roundRect(ctx, x + 3, y + 2.5, w - 6, h * 0.36, 7);
+    ctx.fill();
+
+    // Верхняя строка: «▲ Дача Ур.X»
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${w < 100 ? 11 : 12}px "Nunito", "Segoe UI", sans-serif`;
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = 'rgba(20, 10, 4, 0.9)';
+    const topLabel = isMax ? `ДАЧА МАКС` : `▲ Дача Ур.${lvl + 1}`;
+    ctx.strokeText(topLabel, x + w / 2, y + h * 0.27);
+    ctx.fillStyle = '#fff9e6';
+    ctx.fillText(topLabel, x + w / 2, y + h * 0.27);
+
+    // Средняя мини-строка: до следующей стадии эволюции (если есть!)
+    if (!isMax && next) {
+      const leftLvls = Math.max(1, next.minLvl - lvl);
+      ctx.font = `800 ${w < 100 ? 8.5 : 9}px "Nunito", "Segoe UI", sans-serif`;
+      const hint = leftLvls === 1 ? `→ ${next.shortNext}!` : `${cur.shortNext || next.shortNext} (-${leftLvls})`;
+      ctx.fillStyle = canAfford ? '#fef08a' : '#e6ccb2';
+      ctx.fillText(hint, x + w / 2, y + h * 0.52);
+    }
+
+    // Нижняя тёмная плашка с ЦЕНОЙ прямо под кнопкой!
+    const priceY = y + h * 0.78;
+    ctx.fillStyle = 'rgba(24, 12, 4, 0.58)';
+    roundRect(ctx, x + 5, y + h * 0.62, w - 10, h * 0.32, 6);
+    ctx.fill();
+
+    if (isMax) {
+      ctx.font = '900 10.5px "Nunito", "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('УСАДЬБА!', x + w / 2, priceY);
+    } else {
+      const priceText = formatNum(cost);
+      ctx.font = `900 ${w < 100 ? 11 : 12}px "Nunito", "Segoe UI", sans-serif`;
+      const tw = ctx.measureText(priceText).width;
+      const coinR = 5.2;
+      const totalW = coinR * 2 + 5 + tw;
+      const startX = x + w / 2 - totalW / 2;
+
+      // Рисованная золотая монетка
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(startX + coinR, priceY, coinR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = canAfford ? '#fde047' : '#d6b99c';
+      ctx.fillText(priceText, startX + coinR * 2 + 5, priceY + 0.5);
+    }
+    ctx.restore();
+  }
+
   function drawBackground() {
     if (window.SPRITES.background) {
       computeDachaLayout();
+      const tierInfo = getDachaTierInfo().cur;
+      const tierImg =
+        tierInfo.spriteKey && window.SPRITES.dachaTiers
+          ? window.SPRITES.dachaTiers[tierInfo.spriteKey]
+          : null;
+      const useUpgradedBg = tierInfo.tier >= 2 && tierImg && window.SPRITES.bgUpgraded;
+
+      // 1. Фон дачи (обычный для Стадии 1, чистый с небом и кроной для улучшенных Стадий 2..5!)
       ctx.drawImage(
-        window.SPRITES.background,
+        useUpgradedBg ? window.SPRITES.bgUpgraded : window.SPRITES.background,
         bgRect.x,
         bgRect.y,
         bgRect.w,
         bgRect.h
       );
+
+      // 2. Плывущие мягкие облачка в верхнем небе
+      ctx.save();
+      for (const cl of skyClouds) {
+        const cx = bgRect.x + bgRect.w * cl.xFrac;
+        const cy = bgRect.y + bgRect.h * cl.yFrac;
+        const r = bgRect.h * 0.032 * cl.scale;
+        ctx.fillStyle = 'rgba(255, 248, 228, 0.45)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
+        ctx.arc(cx + r * 1.85, cy + r * 0.05, r * 0.72, 0, Math.PI * 2);
+        ctx.arc(cx - r * 0.85, cy + r * 0.1, r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 3. Отрисовка улучшенной дачи слева (Стадии 2..5: от свежего ремонта до 2-этажной роскошной усадьбы!)
+      if (useUpgradedBg && tierImg) {
+        const cfg =
+          tierInfo.tier === 2
+            ? { hFrac: 0.66, botFrac: 0.77, xShift: -0.22 }
+            : tierInfo.tier === 3
+              ? { hFrac: 0.68, botFrac: 0.77, xShift: -0.22 }
+              : tierInfo.tier === 4
+                ? { hFrac: 0.76, botFrac: 0.77, xShift: -0.20 }
+                : { hFrac: 0.80, botFrac: 0.78, xShift: -0.19 };
+        const dh = bgRect.h * cfg.hFrac;
+        const dw = dh * (tierImg.naturalWidth / Math.max(1, tierImg.naturalHeight));
+        const dx = bgRect.x + dw * cfg.xShift;
+        const dy = bgRect.y + bgRect.h * cfg.botFrac - dh;
+
+        ctx.save();
+        if (dachaUpgradeFlash > 0) {
+          const glow = Math.min(1, dachaUpgradeFlash);
+          ctx.filter = `brightness(${(1 + glow * 0.35).toFixed(2)}) drop-shadow(0 0 ${Math.round(glow * 16)}px rgba(253, 224, 71, 0.9))`;
+        }
+        ctx.drawImage(tierImg, dx, dy, dw, dh);
+        ctx.filter = 'none';
+
+        // Тёплое мягкое сияние фонаря у крыльца (Стадия 2+) и золотого петушка (Стадия 5!)
+        const tGlow = 0.22 + Math.sin(performance.now() * 0.004) * 0.06;
+        ctx.fillStyle = `rgba(255, 220, 120, ${tGlow})`;
+        ctx.beginPath();
+        ctx.arc(bgRect.x + bgRect.w * 0.075, bgRect.y + bgRect.h * 0.56, bgRect.h * 0.045, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (tierInfo.tier >= 5) {
+          const glint = 0.35 + Math.sin(performance.now() * 0.007) * 0.25;
+          const rx = dx + dw * 0.635;
+          const ry = dy + dh * 0.055;
+          ctx.strokeStyle = `rgba(254, 240, 138, ${glint})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(rx - 10, ry); ctx.lineTo(rx + 10, ry);
+          ctx.moveTo(rx, ry - 10); ctx.lineTo(rx, ry + 10);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 4. 3 дачные постройки вдоль участка (Лавочка, Самовар, Пугало, Бочка, Мангал, Крыжовник)
+      drawYardProps();
+
+      // 5. Живой дымок из трубы, пар самовара и искры мангала
+      ctx.save();
+      for (const s of ambientSmoke) {
+        const a = Math.max(0, s.life / s.maxLife);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 6. Порхающие маленькие дачные бабочки над цветами
+      ctx.save();
+      for (const bf of butterflies) {
+        const bx = bgRect.x + bgRect.w * bf.baseX + Math.sin(bf.phase) * 34;
+        const by = bgRect.y + bgRect.h * bf.baseY + Math.sin(bf.phase * 2.1) * 14;
+        const flap = Math.abs(Math.sin(bf.phase * 11));
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.fillStyle = bf.color;
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(-3.2 * flap, -1, 4 * flap + 1, 2.8, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(3.2 * flap, -1, 4 * flap + 1, 2.8, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
 
       // Воронки от взрывов ракет на кирпичной дорожке (плавно исчезают)
       for (const sm of scorchMarks) {
@@ -6137,6 +7262,7 @@
     drawEnemyProjectiles();
     drawRocketsAndExplosions();
     drawParticles();
+    drawDachaUpgradeButton();
     drawFloatingTexts();
     ctx.restore();
     drawDamageVignette();
@@ -6180,6 +7306,42 @@
     return null;
   }
 
+  function isPointInDachaBtn(x, y, isTouch = false) {
+    const pad = isTouch ? 10 : 3;
+    return (
+      x >= dachaBtnRect.x - pad &&
+      x <= dachaBtnRect.x + dachaBtnRect.w + pad &&
+      y >= dachaBtnRect.y - pad &&
+      y <= dachaBtnRect.y + dachaBtnRect.h + pad
+    );
+  }
+
+  function findClickedPropSlot(x, y, isTouch = false) {
+    const touchPad = isTouch ? 14 : 4;
+    for (let i = propSlotRuntime.length - 1; i >= 0; i--) {
+      const pr = propSlotRuntime[i];
+      const def = getPropSlotDef(i);
+      if (!def) {
+        if (
+          Math.abs(x - pr.x) <= 34 + touchPad &&
+          y >= pr.feetY - 36 - touchPad &&
+          y <= pr.feetY + 18 + touchPad
+        ) {
+          return pr;
+        }
+      } else {
+        if (
+          Math.abs(x - pr.x) <= pr.width * 0.52 + touchPad &&
+          y >= pr.feetY - pr.height - 6 - touchPad &&
+          y <= pr.feetY + 18 + touchPad
+        ) {
+          return pr;
+        }
+      }
+    }
+    return null;
+  }
+
   // Блокируем контекстное меню ПКМ на игровом экране, чтобы правая кнопка мыши не мешала кликать!
   document.addEventListener('contextmenu', (e) => {
     if (!gameScreen.classList.contains('hidden')) {
@@ -6192,19 +7354,32 @@
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    const hitSlot = findClickedAllySlot(x, y);
+
+    dachaBtnHovered = isPointInDachaBtn(x, y, false);
+    const hitSlot = dachaBtnHovered ? null : findClickedAllySlot(x, y);
+    const hitProp = dachaBtnHovered || hitSlot ? null : findClickedPropSlot(x, y);
+
     slotRuntime.forEach((rt) => {
       rt.hovered = hitSlot && rt.slotIndex === hitSlot.slotIndex;
     });
-    const hoveredZ = hitSlot ? null : findZombieUnderCursor(x, y);
+    propSlotRuntime.forEach((pr) => {
+      pr.hovered = hitProp && pr.slotIndex === hitProp.slotIndex;
+    });
+
+    const anyInteractive = dachaBtnHovered || hitSlot || hitProp;
+    const hoveredZ = anyInteractive ? null : findZombieUnderCursor(x, y);
     hoveredZombieId = hoveredZ ? hoveredZ.id : null;
-    canvas.style.cursor = hitSlot ? 'pointer' : 'crosshair';
+    canvas.style.cursor = anyInteractive ? 'pointer' : 'crosshair';
   });
 
   canvas.addEventListener('pointerleave', () => {
     hoveredZombieId = null;
+    dachaBtnHovered = false;
     slotRuntime.forEach((rt) => {
       rt.hovered = false;
+    });
+    propSlotRuntime.forEach((pr) => {
+      pr.hovered = false;
     });
   });
 
@@ -6221,9 +7396,23 @@
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
+    // 1. Кнопка улучшения Дачи прямо возле дома (1 клик -> сразу улучшается!)
+    if (isPointInDachaBtn(x, y, isTouch)) {
+      upgradeDacha();
+      return;
+    }
+
+    // 2. Слоты бабок-помощниц
     const clickedSlot = findClickedAllySlot(x, y, isTouch);
     if (clickedSlot) {
       openSlotModal(clickedSlot.slotIndex);
+      return;
+    }
+
+    // 3. 3 строительных слота дачных построек вдоль участка
+    const clickedProp = findClickedPropSlot(x, y, isTouch);
+    if (clickedProp) {
+      openPropSlotModal(clickedProp.slotIndex);
       return;
     }
 
