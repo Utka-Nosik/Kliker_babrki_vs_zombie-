@@ -18,6 +18,9 @@ window.SPRITE_PATHS = {
     hero_patriotka_ult: '/assets/patriotka-ult.png',
     hero_sova: '/assets/sova-idle.png',
     hero_sova_ult: '/assets/sova-ult.png',
+    hero_antibiden: '/assets/antibiden-idle.png',
+    hero_antibiden_crush: '/assets/antibiden-crush.png',
+    hero_antibiden_cast: '/assets/antibiden-cast.png',
   },
   owl: '/assets/owl-fly.png',
   zombies: {
@@ -71,6 +74,9 @@ window.SPRITES = {
     hero_patriotka_ult: null,
     hero_sova: null,
     hero_sova_ult: null,
+    hero_antibiden: null,
+    hero_antibiden_crush: null,
+    hero_antibiden_cast: null,
   },
   owl: null,
   zombies: {

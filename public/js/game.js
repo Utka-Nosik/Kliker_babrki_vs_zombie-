@@ -135,12 +135,22 @@
   sovaUltAudio.volume = 0.64;
   sovaUltAudio.preload = 'auto';
 
+  // Озвучка «АнтиБайден» (смятие доллара + «Конец тебе, Байден!» на карточке и в бою)
+  const antibidenDialogAudio = new Audio('/assets/antibiden-dialog.mp3');
+  antibidenDialogAudio.volume = 0.8;
+  antibidenDialogAudio.preload = 'auto';
+
+  const antibidenUltAudio = new Audio('/assets/antibiden-ult.mp3');
+  antibidenUltAudio.volume = 0.64;
+  antibidenUltAudio.preload = 'auto';
+
   // ===== Единый голосовой канал (строго 1 голос за раз, пауза 4.5с и честная очередь по кругу!) =====
   const ALL_BATTLE_VOICE_AUDIOS = [
     ...voiceClips,
     tatyanaBuffAudio,
     patriotkaUltAudio,
     sovaUltAudio,
+    antibidenUltAudio,
   ];
   const GLOBAL_VOICE_GAP_MS = 4500; // 4.5 сек тишины после окончания ЛЮБОЙ реплики
   let lastBattleVoiceEndedAt = 0;
@@ -356,6 +366,11 @@
     if (!allowSfx('owl', 160)) return;
     playTone(700, 340, 0.16, 'triangle', 0.045);
     setTimeout(() => playTone(380, 590, 0.12, 'sine', 0.038), 100);
+  }
+  function sfxDollarCast() {
+    if (!allowSfx('dollar', 200)) return;
+    playTone(280, 560, 0.22, 'triangle', 0.045);
+    setTimeout(() => playTone(520, 310, 0.24, 'sine', 0.04), 160);
   }
   let noiseBuffer = null;
   function getNoiseBuffer(ac) {
@@ -718,6 +733,7 @@
   let explosions = [];
   let scorchMarks = [];
   let owls = [];
+  let dollarBills = [];
 
   // ===== Каталог уникальных бабок-помощниц (сильные, масштабируются до поздних волн!) =====
   const HERO_DEFS = [
@@ -780,6 +796,28 @@
         { time: 3950, wavePose: true },
       ],
       desc: 'С криком «А я думала сова!» выпускает с неба боевых сов: обычного зомби сова уносит вверх (мгновенная победа + монеты!), а БОССА клюёт на 4%–8% от его макс. HP + бонус урона. На 15 и 32 ур. сов становится больше.',
+    },
+    {
+      id: 'hero_antibiden',
+      code: 8,
+      kind: 'dollar',
+      iconKey: 'dollar',
+      name: 'АнтиБайден',
+      role: 'Огненный вихрь долларов',
+      color: '#15803d',
+      baseCost: 340,
+      growth: 1.39,
+      maxLevel: 80,
+      previewImg: '/assets/antibiden-idle.png',
+      previewBuffImg: '/assets/antibiden-crush.png',
+      previewCastImg: '/assets/antibiden-cast.png',
+      voiceAudio: antibidenDialogAudio,
+      dialogue: [
+        { time: 0, pose: 'idle' },
+        { time: 1100, pose: 'crush' },
+        { time: 3250, pose: 'cast' },
+      ],
+      desc: 'Сжимает и сжигает доллар в руке, затем магически поднимает рой слегка пылающих купюр из-под ног и швыряет вихрь во врагов — отталкивает толпу и вешает ожог, увеличивающий весь входящий урон по врагам и боссам!',
     },
   ];
 
@@ -933,6 +971,21 @@
     return { cd, count, bossHpPct, bossFlatDmg };
   }
 
+  // Честная «АнтиБайден» (откат 24с -> 18с, поднимает 12..18 слегка горящих долларов, отталкивает + вешает ожог +22%..+45% входящего урона!)
+  function getAntiBidenStats(lvl) {
+    const safeLvl = Math.max(1, lvl);
+    const cd = Math.max(18.0, 24.0 - (safeLvl - 1) * 0.25);
+    const billCount = Math.min(18, 12 + Math.floor((safeLvl - 1) / 5));
+    const billDmg = Math.round(
+      (5 + safeLvl * 2.4) * Math.pow(1.22, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (0.45 + safeLvl * 0.02)
+    );
+    const vulnPct = Math.min(45, 22 + Math.floor((safeLvl - 1) * 1.1)); // +22% -> +45% входящего урона
+    const burnDur = Math.min(7.5, 5.5 + (safeLvl - 1) * 0.08);
+    const knockback = Math.min(34, 22 + Math.floor((safeLvl - 1) * 0.5));
+    return { cd, billCount, billDmg, vulnPct, burnDur, knockback };
+  }
+
   function getTotalPassiveDps() {
     const dmgMult = coffeeBuffTimer > 0 ? coffeeBuffDmgMult : 1;
     const spdMult = coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1;
@@ -950,6 +1003,9 @@
       } else if (def.kind === 'owl') {
         const ss = getSovaStats(lvl);
         dps += ((ss.count * Math.max(calcZombieMaxHp(), ss.bossFlatDmg) * dmgMult) / ss.cd) * spdMult;
+      } else if (def.kind === 'dollar') {
+        const ab = getAntiBidenStats(lvl);
+        dps += ((ab.billCount * ab.billDmg * dmgMult) / ab.cd) * spdMult;
       } else if (def.kind === 'attacker') {
         dps += getHeroRate(def, lvl) * getHeroDamage(def, lvl) * dmgMult * spdMult;
       }
@@ -961,7 +1017,7 @@
   function stopHeroDialogue() {
     dialogTimers.forEach((t) => clearTimeout(t));
     dialogTimers = [];
-    for (const audio of [tatyanaDialogAudio, patriotkaDialogAudio, sovaDialogAudio]) {
+    for (const audio of [tatyanaDialogAudio, patriotkaDialogAudio, sovaDialogAudio, antibidenDialogAudio]) {
       try {
         audio.pause();
         audio.currentTime = 0;
@@ -994,8 +1050,14 @@
           el.classList.toggle('active', i === idx);
           if (i < idx) el.classList.add('spoken');
         });
-        if (modelImg && def.previewBuffImg && def.previewImg) {
-          modelImg.src = line.wavePose ? def.previewBuffImg : def.previewImg;
+        if (modelImg && def.previewImg) {
+          if (line.pose === 'cast' && def.previewCastImg) {
+            modelImg.src = def.previewCastImg;
+          } else if ((line.pose === 'crush' || line.wavePose) && def.previewBuffImg) {
+            modelImg.src = def.previewBuffImg;
+          } else {
+            modelImg.src = def.previewImg;
+          }
         }
       }, line.time);
       dialogTimers.push(tid);
@@ -1017,7 +1079,7 @@
 
     const rt = slotRuntime[slotIdx];
     if (rt) {
-      rt.cooldown = def.kind === 'buffer' ? 1.6 : (def.kind === 'artillery' || def.kind === 'owl') ? 1.4 : 0.4;
+      rt.cooldown = def.kind === 'buffer' ? 1.6 : (def.kind === 'artillery' || def.kind === 'owl' || def.kind === 'dollar') ? 1.6 : 0.4;
       floatingTexts.push({
         x: rt.x,
         y: rt.y - rt.height * 0.45,
@@ -1197,6 +1259,14 @@
         <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Боссу ${Math.round(ss.bossHpPct * 100)}% HP</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ss.cd.toFixed(1)}с</span>
       `;
+    } else if (def.kind === 'dollar') {
+      const ab = getAntiBidenStats(Math.max(1, lvl));
+      statsChipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('dollar')}</span> ${ab.billCount} купюр</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Ожог +${ab.vulnPct}% урона (${ab.burnDur.toFixed(1)}с)</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('bolt')}</span> Отброс +${ab.knockback}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ab.cd.toFixed(1)}с</span>
+      `;
     } else {
       const dmg = getHeroDamage(def, Math.max(1, lvl));
       const rate = getHeroRate(def, Math.max(1, lvl));
@@ -1371,7 +1441,12 @@
                     const ss = getSovaStats(Math.max(1, lvl));
                     return `${ss.count} ${ss.count === 1 ? 'сова уносит врага' : 'совы уносят врагов'} вверх (Боссу -${Math.round(ss.bossHpPct * 100)}% HP)`;
                   })()
-                : `${formatNum(getHeroDamage(def, Math.max(1, lvl)))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
+                : def.kind === 'dollar'
+                  ? (() => {
+                      const ab = getAntiBidenStats(Math.max(1, lvl));
+                      return `Вихрь из ${ab.billCount} долларов: отброс + ожог (+${ab.vulnPct}% урона по врагам)`;
+                    })()
+                  : `${formatNum(getHeroDamage(def, Math.max(1, lvl)))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
 
         const row = document.createElement('div');
         row.className = 'shop-item';
@@ -1783,6 +1858,7 @@
     explosions = [];
     scorchMarks = [];
     owls = [];
+    dollarBills = [];
     stolenFx = [];
     coffeeWaves = [];
     coffeeBuffTimer = 0;
@@ -1860,6 +1936,7 @@
     explosions = [];
     scorchMarks = [];
     owls = [];
+    dollarBills = [];
     stolenFx = [];
     particles = [];
     floatingTexts = [];
@@ -2411,19 +2488,24 @@
 
   // ===== Попадание по зомби и выпадение монет =====
   function damageZombie(zombie, damage, isCrit, isAuto = false, projOpts = null) {
-    zombie.hp -= damage;
+    // Если на зомби висит «Долларовый ожог» от АнтиБайден — он получает повышенный урон от ВСЕХ атак!
+    let finalDamage = damage;
+    if (zombie.dollarBurnTimer > 0 && !(projOpts && projOpts.isBurn)) {
+      finalDamage = Math.round(damage * (1 + (zombie.dollarVulnPct || 0.25)));
+    }
+    zombie.hp -= finalDamage;
     zombie.hitFlash = 0.14;
     zombie.shake = isAuto ? 4 : 7;
 
     // Отбрасывание зомби назад (крупная Контролёрша сопротивляется отбросу на 55%!)
-    const baseKb = projOpts && projOpts.extraKnockback
+    const baseKb = projOpts && projOpts.extraKnockback !== undefined
       ? projOpts.extraKnockback
       : (isAuto ? 4 : isCrit ? 15 : 8);
     const rawKb = baseKb + (isAuto ? getKnockbackBonus() * 0.45 : getKnockbackBonus());
     const effectiveKb = rawKb * (1 - (zombie.knockbackResist || 0));
     zombie.x = Math.min(viewW - zombie.size * 0.35, zombie.x + effectiveKb);
 
-    // Замедление от Бабки-Огородницы
+    // Замедление от кофе Татьяны
     if (projOpts && projOpts.slowSec > 0) {
       zombie.slowTimer = Math.max(zombie.slowTimer || 0, projOpts.slowSec);
     }
@@ -2431,8 +2513,8 @@
     floatingTexts.push({
       x: zombie.x + (Math.random() - 0.5) * 28,
       y: zombie.y - zombie.size / 2 - 8,
-      text: isCrit ? `-${formatNum(damage)}!` : `-${formatNum(damage)}`,
-      color: projOpts && projOpts.isBurn ? '#fb923c' : isCrit ? '#fbbf24' : '#ffffff',
+      text: isCrit ? `-${formatNum(finalDamage)}!` : `-${formatNum(finalDamage)}`,
+      color: projOpts && projOpts.isBurn ? '#fb923c' : zombie.dollarBurnTimer > 0 ? '#fde047' : isCrit ? '#fbbf24' : '#ffffff',
       size: isCrit ? 22 : 17,
       vy: -75,
       life: 0.75,
@@ -2854,6 +2936,85 @@
     });
   }
 
+  // ===== 3-фазный магический каст «АнтиБайден»: сжимает и сжигает доллар -> поднимает руки и кружит вихрь купюр -> швыряет во врагов! =====
+  function triggerAntiBidenCast(rt, lvl) {
+    if (zombies.length === 0) return;
+    const ab = getAntiBidenStats(lvl);
+    // 2.6с анимация: первые 0.85с сжимает горящий доллар (crush), затем 1.75с поднимает обе руки в касте (cast)!
+    rt.buffAnimTimer = 2.6;
+    rt.castTotalDur = 2.6;
+
+    // Фаза 1: искры и пламя сгорающего в кулаке доллара прямо рядом с её рукой!
+    const fistX = rt.x + rt.width * 0.34;
+    const fistY = rt.y - rt.height * 0.08;
+    for (let k = 0; k < 12; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 35 + Math.random() * 85;
+      particles.push({
+        x: fistX + (Math.random() - 0.5) * 12,
+        y: fistY + (Math.random() - 0.5) * 12,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 55,
+        size: 4 + Math.random() * 4,
+        color: k % 3 === 0 ? '#84cc16' : k % 3 === 1 ? '#fb923c' : '#fde047',
+        life: 0.55 + Math.random() * 0.25,
+        maxLife: 0.8,
+        isPuff: true,
+      });
+    }
+
+    // Фаза 2 -> 3: поднимаем МНОГО долларов из-под её ног, слегка огненно кружим вокруг неё и запускаем во врагов!
+    const buffedBillDmg = Math.round(ab.billDmg * getTeamDamageMultiplier());
+    const sortedTargets = [...zombies].sort((a, b) => a.x - b.x);
+    for (let k = 0; k < ab.billCount; k++) {
+      const target = sortedTargets[k % sortedTargets.length];
+      const angle0 = (k / ab.billCount) * Math.PI * 2;
+      const orbitRx = Math.max(46, rt.width * 0.72) + (k % 3) * 12;
+      const orbitRy = Math.max(18, rt.height * 0.22) + (k % 2) * 8;
+      dollarBills.push({
+        originX: rt.x,
+        originY: rt.y - rt.height * 0.06,
+        feetY: rt.feetY,
+        x: rt.x + Math.cos(angle0) * orbitRx * 0.55,
+        y: rt.feetY - 6,
+        vx: 0,
+        vy: 0,
+        angle: angle0,
+        orbitSpeed: 4.8 + (k % 3) * 0.55,
+        orbitRx,
+        orbitRy,
+        heightOffset: (k / ab.billCount) * rt.height * 0.72 - rt.height * 0.34,
+        spin: Math.random() * Math.PI * 2,
+        phase: 'wait',     // 'wait' (пока сжимает доллар) -> 'orbit' (кружат вокруг неё) -> 'fly' (летят к врагам!)
+        waitTimer: 0.65 + (k % 4) * 0.06,
+        orbitTimer: 1.05 + k * 0.045,
+        targetId: target ? target.id : null,
+        speed: 820 + (k % 4) * 45,
+        damage: buffedBillDmg,
+        knockback: ab.knockback,
+        vulnPct: ab.vulnPct / 100,
+        burnDur: ab.burnDur,
+      });
+    }
+
+    floatingTexts.push({
+      x: rt.x,
+      y: rt.y - rt.height * 0.58,
+      text: `КОНЕЦ ДОЛЛАРУ! (+${ab.vulnPct}% УРОНА)`,
+      color: '#a3e635',
+      size: 16,
+      vy: -44,
+      life: 1.5,
+      maxLife: 1.5,
+    });
+
+    sfxDollarCast();
+    tryPlayBattleVoice('hero_antibiden', antibidenUltAudio, {
+      perHeroCd: 22000,
+      chance: 0.65,
+    });
+  }
+
   // ===== Игровой цикл (Update & Render) =====
   function update(dt) {
     const isModalOpen =
@@ -2946,6 +3107,14 @@
           rt.cooldown = ss.cd;
           triggerSovaOwls(rt, lvl);
         }
+      } else if (def.kind === 'dollar') {
+        const ab = getAntiBidenStats(lvl);
+        rt.maxCooldown = ab.cd;
+        rt.cooldown -= dt * teamCdMult;
+        if (rt.cooldown <= 0 && zombies.length > 0) {
+          rt.cooldown = ab.cd;
+          triggerAntiBidenCast(rt, lvl);
+        }
       } else if (zombies.length > 0) {
         const rate = getHeroRate(def, lvl) * teamCdMult;
         rt.maxCooldown = 1 / Math.max(0.1, rate);
@@ -2983,6 +3152,31 @@
       const slowMult = z.slowTimer > 0 ? 0.65 : 1.0;
       if (z.slowTimer > 0) z.slowTimer = Math.max(0, z.slowTimer - dt);
       if (z.healFlash > 0) z.healFlash = Math.max(0, z.healFlash - dt);
+
+      // Долларовый ожог от «АнтиБайден» (+входящий урон и лёгкие угольки!)
+      if (z.dollarBurnTimer > 0) {
+        z.dollarBurnTimer = Math.max(0, z.dollarBurnTimer - dt);
+        z.dollarBurnTick = (z.dollarBurnTick || 0) - dt;
+        if (Math.random() < dt * 5) {
+          particles.push({
+            x: z.x + (Math.random() - 0.5) * (z.width || 60) * 0.5,
+            y: z.y + (Math.random() - 0.5) * (z.height || 90) * 0.45,
+            vx: (Math.random() - 0.5) * 20,
+            vy: -36 - Math.random() * 32,
+            size: 3.5 + Math.random() * 3,
+            color: Math.random() < 0.55 ? '#fb923c' : '#a3e635',
+            life: 0.34,
+            maxLife: 0.34,
+            isPuff: true,
+          });
+        }
+        if (z.dollarBurnTick <= 0) {
+          z.dollarBurnTick = 0.7;
+          const dBurnHit = Math.max(1, Math.round(z.dollarBurnDps || 3));
+          damageZombie(z, dBurnHit, false, true, { isBurn: true, silent: true, extraKnockback: 0 });
+          if (!zombies.includes(z)) continue;
+        }
+      }
 
       // Поджог от ракет Патриотки: наносит урон каждые 0.5с с искрами огня!
       if (z.burnTimer > 0) {
@@ -3346,6 +3540,140 @@
       }
     }
 
+    // Полёт магического вихря слегка горящих долларов от «АнтиБайден»!
+    for (let i = dollarBills.length - 1; i >= 0; i--) {
+      const b = dollarBills[i];
+      b.spin += dt * (b.phase === 'fly' ? 13 : 6.5);
+
+      if (b.phase === 'wait') {
+        b.waitTimer -= dt;
+        if (b.waitTimer <= 0) {
+          b.phase = 'orbit';
+          b.riseProg = 0;
+        }
+        continue;
+      }
+
+      if (b.phase === 'orbit') {
+        b.orbitTimer -= dt;
+        b.riseProg = Math.min(1, (b.riseProg || 0) + dt * 2.6);
+        b.angle += b.orbitSpeed * dt;
+        const targetY = b.originY + b.heightOffset;
+        const curY = b.feetY - 6 + (targetY - (b.feetY - 6)) * b.riseProg;
+        b.x = b.originX + Math.cos(b.angle) * b.orbitRx;
+        b.y = curY + Math.sin(b.angle) * b.orbitRy;
+
+        // Лёгкие редкие угольки от слегка огненных купюр (не перегружено!)
+        if (Math.random() < dt * 4.5) {
+          particles.push({
+            x: b.x,
+            y: b.y,
+            vx: (Math.random() - 0.5) * 24,
+            vy: -22 - Math.random() * 24,
+            size: 2.8 + Math.random() * 2.2,
+            color: Math.random() < 0.65 ? '#fb923c' : '#fde047',
+            life: 0.28,
+            maxLife: 0.28,
+            isPuff: true,
+          });
+        }
+
+        if (b.orbitTimer <= 0) {
+          b.phase = 'fly';
+          let t = zombies.find((z) => z.id === b.targetId);
+          if (!t && zombies.length > 0) {
+            t = zombies[Math.floor(Math.random() * zombies.length)];
+            b.targetId = t.id;
+          }
+          if (t) {
+            const dx = t.x - b.x;
+            const dy = t.y - b.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            b.vx = (dx / dist) * b.speed;
+            b.vy = (dy / dist) * b.speed;
+          } else {
+            b.vx = b.speed;
+            b.vy = (Math.random() - 0.5) * 140;
+          }
+        }
+        continue;
+      }
+
+      // Фаза полёта во врагов (плавно доворачивает к цели, если жива!)
+      let target = zombies.find((z) => z.id === b.targetId);
+      if (!target && zombies.length > 0) {
+        target = zombies[0];
+        for (const z of zombies) {
+          if (Math.hypot(z.x - b.x, z.y - b.y) < Math.hypot(target.x - b.x, target.y - b.y)) {
+            target = z;
+          }
+        }
+        b.targetId = target ? target.id : null;
+      }
+      if (target) {
+        const dx = target.x - b.x;
+        const dy = target.y - b.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        b.vx = (dx / dist) * b.speed;
+        b.vy = (dy / dist) * b.speed;
+        if (dist <= b.speed * dt + 22) {
+          dollarBills.splice(i, 1);
+          // Вешаем «Долларовый ожог» (+урон по цели!), отталкиваем и наносим умеренный урон!
+          const wasBurned = target.dollarBurnTimer > 0;
+          target.dollarBurnTimer = Math.max(target.dollarBurnTimer || 0, b.burnDur);
+          target.dollarVulnPct = Math.max(target.dollarVulnPct || 0, b.vulnPct);
+          target.dollarBurnTick = Math.min(target.dollarBurnTick || 0.7, 0.7);
+          target.dollarBurnDps = Math.max(target.dollarBurnDps || 0, Math.round(b.damage * 0.25));
+          damageZombie(target, b.damage, false, true, { extraKnockback: b.knockback, silent: wasBurned });
+          if (!wasBurned && zombies.includes(target)) {
+            floatingTexts.push({
+              x: target.x,
+              y: target.y - (target.height || 80) * 0.54,
+              text: `ОЖОГ +${Math.round(b.vulnPct * 100)}%`,
+              color: '#fb923c',
+              size: 15,
+              vy: -42,
+              life: 1.0,
+              maxLife: 1.0,
+            });
+          }
+          for (let p = 0; p < 4; p++) {
+            particles.push({
+              x: b.x,
+              y: b.y,
+              vx: (Math.random() - 0.5) * 90,
+              vy: (Math.random() - 0.5) * 80 - 25,
+              size: 3.5 + Math.random() * 2.5,
+              color: p % 2 === 0 ? '#fb923c' : '#84cc16',
+              life: 0.32,
+              maxLife: 0.32,
+              isPuff: true,
+            });
+          }
+          continue;
+        }
+      }
+
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (Math.random() < dt * 7) {
+        particles.push({
+          x: b.x,
+          y: b.y,
+          vx: -b.vx * 0.08 + (Math.random() - 0.5) * 20,
+          vy: -20 - Math.random() * 20,
+          size: 3,
+          color: '#fb923c',
+          life: 0.24,
+          maxLife: 0.24,
+          isPuff: true,
+        });
+      }
+      if (b.x > viewW + 100 || b.x < -100 || b.y > viewH + 100 || b.y < -100) {
+        dollarBills.splice(i, 1);
+      }
+    }
+
     // Полёт спиц (с точечным попаданием в выбранного мышкой зомби!)
     for (let i = needles.length - 1; i >= 0; i--) {
       const n = needles[i];
@@ -3583,8 +3911,32 @@
         sprite = window.SPRITES.heroes.hero_patriotka_ult;
       } else if (def.id === 'hero_sova' && rt.buffAnimTimer > 0 && window.SPRITES.heroes.hero_sova_ult) {
         sprite = window.SPRITES.heroes.hero_sova_ult;
+      } else if (def.id === 'hero_antibiden' && rt.buffAnimTimer > 0) {
+        // Первые 0.85с сжимает горящий доллар (crush), затем 1.75с поднимает руки в магическом касте (cast)!
+        const elapsed = (rt.castTotalDur || 2.6) - rt.buffAnimTimer;
+        if (elapsed < 0.85 && window.SPRITES.heroes.hero_antibiden_crush) {
+          sprite = window.SPRITES.heroes.hero_antibiden_crush;
+        } else if (window.SPRITES.heroes.hero_antibiden_cast) {
+          sprite = window.SPRITES.heroes.hero_antibiden_cast;
+        } else {
+          sprite = window.SPRITES.heroes.hero_antibiden;
+        }
       } else if (window.SPRITES.heroes && window.SPRITES.heroes[def.id]) {
         sprite = window.SPRITES.heroes[def.id];
+      }
+
+      // Лёгкий тёпло-зелёный магический круг под ногами АнтиБайден во время каста вихря!
+      if (def.id === 'hero_antibiden' && rt.buffAnimTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.16)';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.ellipse(ax, rt.feetY, rt.padW * 0.78, rt.padH * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Золотая аура бодрости, когда действует кофе от Татьяны
@@ -3600,7 +3952,10 @@
       if (sprite) {
         const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
         const drawH =
-          def.id === 'hero_tatyana' || def.id === 'hero_patriotka' || def.id === 'hero_sova'
+          def.id === 'hero_tatyana' ||
+          def.id === 'hero_patriotka' ||
+          def.id === 'hero_sova' ||
+          def.id === 'hero_antibiden'
             ? rt.height * 1.12
             : rt.height;
         const drawW = drawH * aspect;
@@ -3626,8 +3981,8 @@
         ctx.restore();
       }
 
-      // Полоска зарядки способности под Татьяной (кофе), Патриоткой (ракеты) и Совой!
-      if ((def.kind === 'buffer' || def.kind === 'artillery' || def.kind === 'owl') && rt.maxCooldown > 0) {
+      // Полоска зарядки способности под помощницами
+      if ((def.kind === 'buffer' || def.kind === 'artillery' || def.kind === 'owl' || def.kind === 'dollar') && rt.maxCooldown > 0) {
         const charge = Math.max(0, Math.min(1, 1 - rt.cooldown / rt.maxCooldown));
         const bw = 54;
         const bh = 6;
@@ -3641,7 +3996,9 @@
             ? (rt.buffAnimTimer > 0 ? '#fde047' : '#ef4444')
             : def.kind === 'owl'
               ? (rt.buffAnimTimer > 0 ? '#fde047' : '#c2410c')
-              : (rt.buffAnimTimer > 0 ? '#fde047' : '#f59e0b');
+              : def.kind === 'dollar'
+                ? (rt.buffAnimTimer > 0 ? '#fb923c' : '#65a30d')
+                : (rt.buffAnimTimer > 0 ? '#fde047' : '#f59e0b');
         roundRect(ctx, bx + 1, by + 1, (bw - 2) * charge, bh - 2, 2);
         ctx.fill();
       }
@@ -3885,8 +4242,8 @@
         ctx.filter = 'brightness(1.35) sepia(0.4) hue-rotate(-35deg) saturate(2.1)';
       } else if (z.healFlash > 0) {
         ctx.filter = 'brightness(1.22) saturate(1.4) drop-shadow(0 0 8px #4ade80)';
-      } else if (z.burnTimer > 0) {
-        ctx.filter = 'brightness(1.12) sepia(0.35) saturate(1.9) hue-rotate(-14deg)';
+      } else if (z.burnTimer > 0 || z.dollarBurnTimer > 0) {
+        ctx.filter = 'brightness(1.12) sepia(0.32) saturate(1.75) hue-rotate(-14deg)';
       } else if (z.slowTimer > 0) {
         ctx.filter = 'hue-rotate(155deg) saturate(1.25) brightness(1.06)';
       }
@@ -3990,7 +4347,8 @@
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(20, 10, 4, 0.88)';
       const stolenPart = z.stolenCoins > 0 ? ` [-${formatNum(z.stolenCoins)}]` : '';
-      const fullLabel = `${z.name}${stolenPart} • ${formatNum(Math.max(0, Math.ceil(z.hp)))}/${formatNum(z.maxHp)}`;
+      const vulnPart = z.dollarBurnTimer > 0 ? ` [+${Math.round((z.dollarVulnPct || 0.25) * 100)}%]` : '';
+      const fullLabel = `${z.name}${stolenPart}${vulnPart} • ${formatNum(Math.max(0, Math.ceil(z.hp)))}/${formatNum(z.maxHp)}`;
       ctx.strokeText(fullLabel, zx, barY - 4);
       ctx.fillStyle = z.stolenCoins > 0 ? '#fca5a5' : (z.badgeColor || '#fff5dc');
       ctx.fillText(fullLabel, zx, barY - 4);
@@ -4604,6 +4962,58 @@
     }
   }
 
+  function drawDollarBills() {
+    for (const b of dollarBills) {
+      if (b.phase === 'wait') continue;
+      const flutter = Math.sin(b.spin * 1.4) * 0.25;
+      const flipY = 0.72 + Math.abs(Math.cos(b.spin)) * 0.28;
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.phase === 'fly' ? Math.atan2(b.vy, b.vx) + flutter : b.angle + flutter);
+      ctx.scale(1, flipY);
+
+      // Лёгкое тёплое огненное свечение по тлеющему краю купюры (стильно, не перегружено!)
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(-6, 0, 17, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Рисованная зелёная долларовая купюра с тушевой обводкой (#241206)
+      ctx.fillStyle = '#99d98c';
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 2.1;
+      roundRect(ctx, -15, -8, 30, 16, 2.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Внутренняя рамка и овальный портрет купюры
+      ctx.strokeStyle = '#2d6a4f';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-11.5, -5, 23, 10);
+      ctx.fillStyle = '#d8f3dc';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.2, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Подпалённый оранжево-золотой уголок (эффект слегка горящего доллара!)
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(-15, -8);
+      ctx.lineTo(-7, -8);
+      ctx.quadraticCurveTo(-11, -3, -15, -1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(-12.5, -5.5, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.save();
     if (screenShake > 0) {
@@ -4612,6 +5022,7 @@
     drawBackground();
     drawDefenseSquad();
     drawZombies();
+    drawDollarBills();
     drawOwls();
     drawCoins();
     drawNeedles();
@@ -4800,6 +5211,7 @@
     needles = [];
     enemyProjectiles = [];
     owls = [];
+    dollarBills = [];
     coins = [];
     floatingTexts = [];
     particles = [];
@@ -4855,6 +5267,7 @@
     explosions = [];
     scorchMarks = [];
     owls = [];
+    dollarBills = [];
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;
@@ -4875,6 +5288,7 @@
     needles = [];
     enemyProjectiles = [];
     owls = [];
+    dollarBills = [];
     coins = [];
     floatingTexts = [];
     particles = [];
