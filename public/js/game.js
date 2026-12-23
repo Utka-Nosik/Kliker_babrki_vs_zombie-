@@ -190,9 +190,13 @@
       if (!bgmAudio.paused) stopBgm();
       return;
     }
-    const dialogPlaying = [tatyanaDialogAudio, patriotkaDialogAudio, sovaDialogAudio, antibidenDialogAudio].some(
-      (a) => !a.paused && !a.ended
-    );
+    const dialogPlaying = [
+      tatyanaDialogAudio,
+      patriotkaDialogAudio,
+      sovaDialogAudio,
+      antibidenDialogAudio,
+      furiousDialogAudio,
+    ].some((a) => !a.paused && !a.ended);
     const anyVoice = isAnyBattleVoicePlaying() || dialogPlaying;
     bgmTargetVol = anyVoice ? BGM_DUCK_VOL : BGM_BASE_VOL;
     if (!bgmAudio.paused) {
@@ -248,6 +252,15 @@
   antibidenUltAudio.volume = 0.64;
   antibidenUltAudio.preload = 'auto';
 
+  // Озвучка «Яростная бабка» («Сколько?! 36?!» на карточке и при активации Ярости!)
+  const furiousDialogAudio = new Audio('/assets/furious-dialog.mp3');
+  furiousDialogAudio.volume = 0.82;
+  furiousDialogAudio.preload = 'auto';
+
+  const furiousUltAudio = new Audio('/assets/furious-ult.mp3');
+  furiousUltAudio.volume = 0.66;
+  furiousUltAudio.preload = 'auto';
+
   // ===== Единый голосовой канал (строго 1 голос за раз, пауза 4.5с и честная очередь по кругу!) =====
   const ALL_BATTLE_VOICE_AUDIOS = [
     ...voiceClips,
@@ -255,6 +268,7 @@
     patriotkaUltAudio,
     sovaUltAudio,
     antibidenUltAudio,
+    furiousUltAudio,
   ];
   const GLOBAL_VOICE_GAP_MS = 4500; // 4.5 сек тишины после окончания ЛЮБОЙ реплики
   let lastBattleVoiceEndedAt = 0;
@@ -590,6 +604,21 @@
     // Звонкий «дзынь!» кружки + тёплый аккорд бодрости
     playTone(620, 980, 0.15, 'triangle', 0.18);
     playTone(940, 1400, 0.18, 'sine', 0.16, 0.07);
+  }
+
+  function sfxCaneHit(isRage = false) {
+    if (!allowSfx('cane', isRage ? 85 : 130)) return;
+    // Сочный свист трости + деревянный «БАМ-ХРЯСЬ!» по зомби!
+    playFilteredNoise(isRage ? 2100 : 1500, 520, 0.11, 'bandpass', 1.6, isRage ? 0.42 : 0.32, 0);
+    playTone(isRage ? 240 : 185, 62, 0.11, 'triangle', isRage ? 0.24 : 0.18, 0.02);
+  }
+
+  function sfxRageStun() {
+    if (!allowSfx('ragestun', 200)) return;
+    // Мощная ударная волна оглушения «СКОЛЬКО?!» — басовый толчок + звонкий шок!
+    playTone(170, 38, 0.36, 'sawtooth', 0.26, 0);
+    playTone(880, 440, 0.28, 'triangle', 0.18, 0.04);
+    playFilteredNoise(1400, 260, 0.35, 'bandpass', 1.5, 0.46, 0);
   }
   let noiseBuffer = null;
   function getNoiseBuffer(ac) {
@@ -1010,6 +1039,28 @@
       ],
       desc: 'Сжимает и сжигает доллар в руке, затем магически поднимает рой слегка пылающих купюр из-под ног и швыряет вихрь во врагов — отталкивает толпу и вешает ожог, увеличивающий весь входящий урон по врагам и боссам!',
     },
+    {
+      id: 'hero_furious',
+      code: 9,
+      kind: 'tank',
+      iconKey: 'cane',
+      name: 'Яростная бабка',
+      role: 'Танк с тростью + Ярость',
+      color: '#b91c1c',
+      baseCost: 280,
+      growth: 1.38,
+      maxLevel: 80,
+      previewImg: '/assets/furious-idle.png',
+      previewBuffImg: '/assets/furious-attack.png',
+      previewCastImg: '/assets/furious-rage.png',
+      voiceAudio: furiousDialogAudio,
+      dialogue: [
+        { time: 0, pose: 'idle' },
+        { time: 6200, pose: 'cast' },
+        { time: 8700, pose: 'crush' },
+      ],
+      desc: 'Выходит вперёд на дорожку, принимает ВСЕ удары зомби и дальников на себя и лупит их тростью с отбросом! Когда её HP падает ниже 50%, кричит «СКОЛЬКО?!», оглушает всех врагов и впадает в ЯРОСТЬ — носится по всему полю и яростно раскидывает зомби! После ярости возвращается на слот и лечится.',
+    },
   ];
 
   const SLOT_COUNT = 4;
@@ -1032,6 +1083,7 @@
     idlePhase: idx * 1.7 + Math.random() * 2,
     blinkTimer: 1.4 + idx * 0.8 + Math.random() * 2.2,
     blinkDur: 0,
+    tank: null,
   }));
 
   function getHeroById(id) {
@@ -1180,6 +1232,25 @@
     return { cd, billCount, billDmg, vulnPct, burnDur, knockback };
   }
 
+  // Балансный танк-боец «Яростная бабка» (ходит впереди, танкует ВСЕХ включая дальников, на <50% HP кричит «СКОЛЬКО?!» — стан + 5.5с Ярости -> хил на слоте!)
+  function getFuriousStats(lvl) {
+    const safeLvl = Math.max(1, lvl);
+    const maxHp = Math.round(170 * Math.pow(1.185, safeLvl - 1) + (safeLvl - 1) * 55);
+    const caneDmg = Math.round(
+      (10 + safeLvl * 5) * Math.pow(1.225, Math.max(0, safeLvl - 1)) +
+        state.clickDamage * (0.9 + safeLvl * 0.04)
+    );
+    const normalCd = Math.max(0.72, 0.96 - (safeLvl - 1) * 0.01);
+    const rageCd = 0.34; // почти 3 яростных удара тростью в секунду!
+    const rageDur = Math.min(6.8, 5.5 + (safeLvl - 1) * 0.05);
+    const stunDur = Math.min(2.3, 1.5 + (safeLvl - 1) * 0.035);
+    const bossStunDur = Math.min(1.4, 0.95 + (safeLvl - 1) * 0.02);
+    const healTime = Math.max(6.5, 9.5 - (safeLvl - 1) * 0.12);
+    const normalKb = 28;
+    const rageKb = 62;
+    return { maxHp, caneDmg, normalCd, rageCd, rageDur, stunDur, bossStunDur, healTime, normalKb, rageKb };
+  }
+
   function getTotalPassiveDps() {
     const dmgMult = coffeeBuffTimer > 0 ? coffeeBuffDmgMult : 1;
     const spdMult = coffeeBuffTimer > 0 ? coffeeBuffSpeedMult : 1;
@@ -1200,6 +1271,9 @@
       } else if (def.kind === 'dollar') {
         const ab = getAntiBidenStats(lvl);
         dps += ((ab.billCount * ab.billDmg * dmgMult) / ab.cd) * spdMult;
+      } else if (def.kind === 'tank') {
+        const fs = getFuriousStats(lvl);
+        dps += (fs.caneDmg * dmgMult * 1.4) / fs.normalCd;
       } else if (def.kind === 'attacker') {
         dps += getHeroRate(def, lvl) * getHeroDamage(def, lvl) * dmgMult * spdMult;
       }
@@ -1211,7 +1285,13 @@
   function stopHeroDialogue() {
     dialogTimers.forEach((t) => clearTimeout(t));
     dialogTimers = [];
-    for (const audio of [tatyanaDialogAudio, patriotkaDialogAudio, sovaDialogAudio, antibidenDialogAudio]) {
+    for (const audio of [
+      tatyanaDialogAudio,
+      patriotkaDialogAudio,
+      sovaDialogAudio,
+      antibidenDialogAudio,
+      furiousDialogAudio,
+    ]) {
       try {
         audio.pause();
         audio.currentTime = 0;
@@ -1273,6 +1353,7 @@
 
     const rt = slotRuntime[slotIdx];
     if (rt) {
+      rt.tank = null;
       rt.cooldown = def.kind === 'buffer' ? 1.6 : (def.kind === 'artillery' || def.kind === 'owl' || def.kind === 'dollar') ? 1.6 : 0.4;
       floatingTexts.push({
         x: rt.x,
@@ -1293,6 +1374,7 @@
     if (slotIdx < 0 || slotIdx >= SLOT_COUNT) return;
     if (!state.upgrades) state.upgrades = {};
     state.upgrades[`slot_${slotIdx}`] = 0;
+    if (slotRuntime[slotIdx]) slotRuntime[slotIdx].tank = null;
     updateHUD();
     if (!slotModal.classList.contains('hidden')) renderSlotModal(false);
     if (!shopModal.classList.contains('hidden')) renderShop();
@@ -1460,6 +1542,14 @@
         <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Ожог +${ab.vulnPct}% урона (${ab.burnDur.toFixed(1)}с)</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('bolt')}</span> Отброс +${ab.knockback}</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ab.cd.toFixed(1)}с</span>
+      `;
+    } else if (def.kind === 'tank') {
+      const fs = getFuriousStats(Math.max(1, lvl));
+      statsChipsHtml = `
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('heart')}</span> HP ${formatNum(fs.maxHp)}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('cane')}</span> Трость ${formatNum(fs.caneDmg)}</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Ярость ${fs.rageDur.toFixed(1)}с (стан ${fs.stunDur.toFixed(1)}с)</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Хил ${fs.healTime.toFixed(1)}с</span>
       `;
     } else {
       const dmg = getHeroDamage(def, Math.max(1, lvl));
@@ -1640,7 +1730,12 @@
                       const ab = getAntiBidenStats(Math.max(1, lvl));
                       return `Вихрь из ${ab.billCount} долларов: отброс + ожог (+${ab.vulnPct}% урона по врагам)`;
                     })()
-                  : `${formatNum(getHeroDamage(def, Math.max(1, lvl)))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
+                  : def.kind === 'tank'
+                    ? (() => {
+                        const fs = getFuriousStats(Math.max(1, lvl));
+                        return `Танк ${formatNum(fs.maxHp)} HP: лупит тростью (${formatNum(fs.caneDmg)}), на <50% HP — стан + Ярость ${fs.rageDur.toFixed(1)}с`;
+                      })()
+                    : `${formatNum(getHeroDamage(def, Math.max(1, lvl)))} ур., ${getHeroRate(def, Math.max(1, lvl)).toFixed(1)}/с`;
 
         const row = document.createElement('div');
         row.className = 'shop-item';
@@ -2066,6 +2161,7 @@
     slotRuntime.forEach((rt) => {
       rt.buffAnimTimer = 0;
       rt.recoil = 0;
+      rt.tank = null;
     });
     hoveredZombieId = null;
 
@@ -2153,6 +2249,7 @@
     stolenFx = [];
     particles = [];
     floatingTexts = [];
+    slotRuntime.forEach((rt) => { rt.tank = null; });
 
     gameoverModal.classList.add('hidden');
     ensureZombies();
@@ -3237,6 +3334,351 @@
     });
   }
 
+  // ===== Танк-боец «Яростная бабка»: выходит на дорожку, агрит ВСЕХ зомби и дальников, на <50% HP кричит «СКОЛЬКО?!» — стан + Ярость -> хил на слоте! =====
+  function ensureFuriousTank(rt, lvl) {
+    const fs = getFuriousStats(lvl);
+    if (!rt.tank) {
+      rt.tank = {
+        mode: 'advance', // 'advance' | 'fight' | 'rage' | 'retreat' | 'heal'
+        x: rt.x,
+        feetY: rt.feetY,
+        hp: fs.maxHp,
+        maxHp: fs.maxHp,
+        rageTimer: 0,
+        rageUsed: false,
+        attackCd: 0.35,
+        swingAnim: 0,
+        hitFlash: 0,
+        hurtShake: 0,
+        walkPhase: 0,
+        healTimer: 0,
+        healStartHp: 0,
+        facing: 1,
+      };
+    } else if (rt.tank.maxHp !== fs.maxHp) {
+      const ratio = rt.tank.maxHp > 0 ? rt.tank.hp / rt.tank.maxHp : 1;
+      rt.tank.maxHp = fs.maxHp;
+      rt.tank.hp = Math.min(fs.maxHp, Math.max(1, Math.round(fs.maxHp * ratio)));
+    }
+    return rt.tank;
+  }
+
+  function getActiveTankSlot() {
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const def = getSlotHero(i);
+      const rt = slotRuntime[i];
+      if (
+        def &&
+        def.kind === 'tank' &&
+        rt &&
+        rt.tank &&
+        (rt.tank.mode === 'advance' || rt.tank.mode === 'fight' || rt.tank.mode === 'rage') &&
+        rt.tank.hp > 0
+      ) {
+        return { rt, tk: rt.tank, lvl: getHeroLevel(def.id) };
+      }
+    }
+    return null;
+  }
+
+  function triggerFuriousRage(rt, lvl) {
+    const tk = rt.tank;
+    if (!tk || tk.rageUsed) return;
+    const fs = getFuriousStats(lvl);
+    tk.rageUsed = true;
+    tk.mode = 'rage';
+    tk.rageTimer = fs.rageDur;
+    tk.attackCd = 0.08;
+    tk.swingAnim = 0.25;
+    screenShake = Math.min(18, screenShake + 11);
+
+    // Мощная ударная волна по всему полю!
+    coffeeWaves.push({
+      x: tk.x,
+      y: tk.feetY - rt.height * 0.45,
+      radius: 22,
+      maxRadius: Math.max(360, viewW * 0.65),
+      life: 0.65,
+      maxLife: 0.65,
+      isRage: true,
+    });
+
+    // ОГЛУШАЕТ ВСЕХ ЗОМБИ НА ПОЛЕ на 1.5..2.3с (Боссов на 0.95..1.4с)!
+    for (const z of zombies) {
+      const stunSec = z.isBoss ? fs.bossStunDur : fs.stunDur;
+      z.stunTimer = Math.max(z.stunTimer || 0, stunSec);
+      z.lunge = 0;
+    }
+
+    floatingTexts.push({
+      x: tk.x,
+      y: tk.feetY - rt.height - 26,
+      text: 'СКОЛЬКО?! ЯРОСТЬ!',
+      color: '#fde047',
+      size: 23,
+      vy: -42,
+      life: 1.6,
+      maxLife: 1.6,
+    });
+
+    for (let k = 0; k < 18; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 90 + Math.random() * 190;
+      particles.push({
+        x: tk.x,
+        y: tk.feetY - rt.height * 0.45,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        size: 5 + Math.random() * 5,
+        color: k % 2 === 0 ? '#ef4444' : '#fde047',
+        life: 0.55,
+        maxLife: 0.55,
+        isPuff: true,
+      });
+    }
+
+    sfxRageStun();
+    tryPlayBattleVoice('hero_furious', furiousUltAudio, {
+      perHeroCd: 18000,
+      chance: 0.9,
+    });
+  }
+
+  function damageFuriousTank(rt, amount, attackerZombie) {
+    const tk = rt && rt.tank;
+    if (!tk || tk.mode === 'retreat' || tk.mode === 'heal') return;
+    const lvl = getHeroLevel('hero_furious');
+
+    tk.hp = Math.max(0, tk.hp - amount);
+    tk.hitFlash = 0.2;
+    tk.hurtShake = 9;
+
+    floatingTexts.push({
+      x: tk.x + (Math.random() - 0.5) * 20,
+      y: tk.feetY - rt.height * 0.95,
+      text: `-${formatNum(amount)}`,
+      color: '#fca5a5',
+      size: 16,
+      vy: -55,
+      life: 0.7,
+      maxLife: 0.7,
+    });
+
+    for (let i = 0; i < 5; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 110;
+      particles.push({
+        x: tk.x + 12,
+        y: tk.feetY - rt.height * 0.45,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 4,
+        color: '#ef4444',
+        life: 0.3,
+        maxLife: 0.3,
+      });
+    }
+    sfxGrannyHurt();
+
+    // Если HP <= 0 -> немедленно уходит на свой слот лечиться!
+    if (tk.hp <= 0) {
+      tk.mode = 'retreat';
+      tk.rageTimer = 0;
+      floatingTexts.push({
+        x: tk.x,
+        y: tk.feetY - rt.height - 10,
+        text: 'НА ЛЕЧЕНИЕ!',
+        color: '#86efac',
+        size: 16,
+        vy: -45,
+        life: 1.1,
+        maxLife: 1.1,
+      });
+      return;
+    }
+
+    // При падении HP ниже 50% — ВЗРЫВАЕТСЯ В ЯРОСТЬ «СКОЛЬКО?!»!
+    if (!tk.rageUsed && tk.hp <= tk.maxHp * 0.5) {
+      triggerFuriousRage(rt, lvl);
+    }
+  }
+
+  function updateFuriousTank(rt, lvl, dt, teamCdMult) {
+    const fs = getFuriousStats(lvl);
+    const tk = ensureFuriousTank(rt, lvl);
+
+    if (tk.hitFlash > 0) tk.hitFlash = Math.max(0, tk.hitFlash - dt);
+    if (tk.hurtShake > 0) tk.hurtShake = Math.max(0, tk.hurtShake - 48 * dt);
+    if (tk.swingAnim > 0) tk.swingAnim = Math.max(0, tk.swingAnim - dt);
+
+    // 1. Режим отхода на свой слот
+    if (tk.mode === 'retreat') {
+      const dx = rt.x - tk.x;
+      const dy = rt.feetY - tk.feetY;
+      const dist = Math.hypot(dx, dy);
+      const speed = 235;
+      tk.facing = dx >= 0 ? 1 : -1;
+      if (dist <= speed * dt + 4) {
+        tk.x = rt.x;
+        tk.feetY = rt.feetY;
+        tk.facing = 1;
+        tk.mode = 'heal';
+        tk.healTimer = 0;
+        tk.healStartHp = tk.hp;
+      } else {
+        tk.x += (dx / dist) * speed * dt;
+        tk.feetY += (dy / dist) * speed * dt;
+        tk.walkPhase += dt * 13;
+      }
+      return;
+    }
+
+    // 2. Режим отдыха и лечения на своём слоте (ускоряется кофе Татьяны!)
+    if (tk.mode === 'heal') {
+      tk.x = rt.x;
+      tk.feetY = rt.feetY;
+      tk.facing = 1;
+      tk.healTimer += dt * teamCdMult;
+      const p = Math.min(1, tk.healTimer / fs.healTime);
+      tk.hp = Math.round(tk.healStartHp + (tk.maxHp - tk.healStartHp) * p);
+      if (Math.random() < dt * 3.5) {
+        particles.push({
+          x: rt.x + (Math.random() - 0.5) * 34,
+          y: rt.feetY - rt.height * 0.5 + (Math.random() - 0.5) * 28,
+          vx: (Math.random() - 0.5) * 20,
+          vy: -45 - Math.random() * 35,
+          size: 5,
+          color: '#4ade80',
+          life: 0.55,
+          maxLife: 0.55,
+          isCross: true,
+        });
+      }
+      if (p >= 1) {
+        tk.hp = tk.maxHp;
+        tk.rageUsed = false;
+        tk.mode = 'advance';
+        floatingTexts.push({
+          x: rt.x,
+          y: rt.feetY - rt.height - 8,
+          text: 'СНОВА В БОЙ!',
+          color: '#fde047',
+          size: 16,
+          vy: -45,
+          life: 1.0,
+          maxLife: 1.0,
+        });
+      }
+      return;
+    }
+
+    // 3. Таймер Ярости: по истечении 5.5..6.8с уходит на свой слот отдохнуть и похилиться!
+    const isRage = tk.mode === 'rage';
+    if (isRage) {
+      tk.rageTimer -= dt;
+      if (Math.random() < dt * 10) {
+        particles.push({
+          x: tk.x + (Math.random() - 0.5) * 36,
+          y: tk.feetY - rt.height * 0.45 + (Math.random() - 0.5) * 36,
+          vx: (Math.random() - 0.5) * 30,
+          vy: -55 - Math.random() * 50,
+          size: 4.5 + Math.random() * 4,
+          color: Math.random() < 0.5 ? '#ef4444' : '#fde047',
+          life: 0.35,
+          maxLife: 0.35,
+          isPuff: true,
+        });
+      }
+      if (tk.rageTimer <= 0) {
+        tk.mode = 'retreat';
+        floatingTexts.push({
+          x: tk.x,
+          y: tk.feetY - rt.height - 10,
+          text: 'ПЕРЕДЫШКА!',
+          color: '#86efac',
+          size: 16,
+          vy: -45,
+          life: 1.1,
+          maxLife: 1.1,
+        });
+        return;
+      }
+    }
+
+    // 4. Патруль / сближение с врагами!
+    // В обычном режиме держит линию до середины поля (как раз достаёт дальников «НЕ шалава»!),
+    // а во время ЯРОСТИ может бегать по ВСЕМУ полю до самого забора!
+    const pathMidY = (pathBounds.topY + pathBounds.bottomY) * 0.54;
+    const minPatrolX = granny.x + granny.width * 0.85;
+    const maxPatrolX = isRage ? viewW - 55 : Math.max(minPatrolX + 70, viewW * 0.58);
+    const defaultGuardX = Math.min(maxPatrolX, Math.max(minPatrolX + 55, viewW * 0.46));
+
+    // Выбираем ближайшего врага (в Ярости гонится за любым по всему полю, в обычном — вплоть до середины поля и дальников!)
+    let targetZ = null;
+    let bestScore = Infinity;
+    for (const z of zombies) {
+      if (!isRage && z.x > maxPatrolX + 110) continue;
+      // Приоритет ближайшим к бабке/танку, включая «НЕ шалава» в центре!
+      const d = Math.hypot(z.x - tk.x, (z.y + (z.height || 80) * 0.44) - tk.feetY);
+      const score = z.x < tk.x ? d * 0.7 : d;
+      if (score < bestScore) {
+        bestScore = score;
+        targetZ = z;
+      }
+    }
+
+    const meleeReach = isRage ? 88 : 74;
+    let goalX = defaultGuardX;
+    let goalFeetY = pathMidY;
+    if (targetZ) {
+      goalX = Math.max(minPatrolX, Math.min(maxPatrolX, targetZ.x - 52));
+      goalFeetY = Math.max(pathBounds.topY + 14, Math.min(pathBounds.bottomY - 6, targetZ.y + (targetZ.height || 80) * 0.44));
+    }
+
+    const dx = goalX - tk.x;
+    const dy = goalFeetY - tk.feetY;
+    const distToGoal = Math.hypot(dx, dy);
+    const moveSpeed = isRage ? 235 : 118;
+
+    if (distToGoal > 12) {
+      tk.x += (dx / distToGoal) * Math.min(distToGoal, moveSpeed * dt);
+      tk.feetY += (dy / distToGoal) * Math.min(distToGoal, moveSpeed * 0.75 * dt);
+      tk.walkPhase += dt * (isRage ? 16 : 9.5);
+      tk.facing = dx >= -6 ? 1 : -1;
+      if (!isRage) tk.mode = 'advance';
+    } else if (!isRage) {
+      tk.mode = 'fight';
+      tk.facing = 1;
+    }
+
+    // 5. Удар тростью по врагам в ближнем бою (бьёт сразу по толпе рядом и сильно отталкивает!)
+    tk.attackCd -= dt * teamCdMult;
+    const inReach = zombies.filter((z) => {
+      const zFeetY = z.y + (z.height || 80) * 0.44;
+      return Math.abs(z.x - tk.x) <= meleeReach + (z.width || 60) * 0.35 && Math.abs(zFeetY - tk.feetY) <= 78;
+    });
+
+    if (inReach.length > 0 && tk.attackCd <= 0) {
+      tk.attackCd = isRage ? fs.rageCd : fs.normalCd;
+      tk.swingAnim = isRage ? 0.24 : 0.34;
+      tk.facing = inReach[0].x >= tk.x - 10 ? 1 : -1;
+
+      const dmgMult = getTeamDamageMultiplier() * (isRage ? 1.35 : 1.0);
+      const hitDmg = Math.max(2, Math.round(fs.caneDmg * dmgMult));
+      const kb = isRage ? fs.rageKb : fs.normalKb;
+
+      // Размашистый удар тростью задевает до 3 врагов сразу (в Ярости — до 5!)
+      const maxTargets = isRage ? 5 : 3;
+      const targets = inReach.sort((a, b) => a.x - b.x).slice(0, maxTargets);
+      for (const z of targets) {
+        if (zombies.includes(z)) {
+          damageZombie(z, hitDmg, isRage, true, { extraKnockback: kb, silent: true });
+        }
+      }
+      sfxCaneHit(isRage);
+    }
+  }
+
   // ===== Игровой цикл (Update & Render) =====
   function update(dt) {
     const isModalOpen =
@@ -3360,6 +3802,8 @@
           rt.cooldown = ab.cd;
           triggerAntiBidenCast(rt, lvl);
         }
+      } else if (def.kind === 'tank') {
+        updateFuriousTank(rt, lvl, dt, teamCdMult);
       } else if (zombies.length > 0) {
         const rate = getHeroRate(def, lvl) * teamCdMult;
         rt.maxCooldown = 1 / Math.max(0.1, rate);
@@ -3390,13 +3834,24 @@
       }
     }
 
-    // Движение зомби прямо к бабке, способности, поджог, анимация шага и атака вплотную!
+    // Движение зомби прямо к бабке (или к Яростной бабке-танку!), способности, оглушение, поджог, анимация шага и атака!
     const grannyEdgeX = granny.x + granny.width * 0.38;
+    const activeTank = getActiveTankSlot();
     for (let zi = zombies.length - 1; zi >= 0; zi--) {
       const z = zombies[zi];
       const slowMult = z.slowTimer > 0 ? 0.65 : 1.0;
       if (z.slowTimer > 0) z.slowTimer = Math.max(0, z.slowTimer - dt);
       if (z.healFlash > 0) z.healFlash = Math.max(0, z.healFlash - dt);
+
+      // Оглушение от крика «СКОЛЬКО?!» Яростной бабки: зомби стоит в звёздочках и не может идти/бить/лечиться!
+      if (z.stunTimer > 0) {
+        z.stunTimer = Math.max(0, z.stunTimer - dt);
+        z.walkBlend = Math.max(0, (z.walkBlend || 0) - dt * 7);
+        if (z.lunge > 0) z.lunge = Math.max(0, z.lunge - 90 * dt);
+        if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
+        if (z.shake > 0) z.shake = Math.max(0, z.shake - 45 * dt);
+        continue;
+      }
 
       // Долларовый ожог от «АнтиБайден» (+входящий урон и лёгкие угольки!)
       if (z.dollarBurnTimer > 0) {
@@ -3486,16 +3941,33 @@
       const meleeStopX = grannyEdgeX + (z.width || z.size) * 0.45;
       const minRangedGap = viewW < 640 ? 64 : 110;
       const rangedRatio = viewW < 640 ? Math.max(0.62, z.rangedStopRatio || 0.64) : (z.rangedStopRatio || 0.55);
-      const stopX = z.isRanged
+      const defaultStopX = z.isRanged
         ? Math.max(meleeStopX + minRangedGap, viewW * rangedRatio)
         : meleeStopX;
+
+      // Агро на Яростную бабку-танка: если танк впереди зомби (или рядом с дальником!), зомби останавливается и БЬЁТ ЕЁ!
+      const targetingTank =
+        !!activeTank &&
+        (z.isRanged
+          ? z.x >= activeTank.tk.x - 45
+          : z.x >= activeTank.tk.x - 18);
+      const tankStopX = activeTank
+        ? activeTank.tk.x + (z.width || z.size) * 0.46 + (z.isRanged ? 28 : 0)
+        : defaultStopX;
+      const stopX = targetingTank
+        ? (z.isRanged ? Math.max(tankStopX, Math.min(defaultStopX, tankStopX + 35)) : tankStopX)
+        : defaultStopX;
 
       const rigMeta = (window.ZOMBIE_RIG_META && window.ZOMBIE_RIG_META[z.type]) || { stepRate: 0.115 };
       if (z.x > stopX) {
         z.isAttacking = false;
         const stepDist = z.speed * slowMult * dt;
         z.x = Math.max(stopX, z.x - stepDist);
-        if (!z.isRanged && z.x < grannyEdgeX + 160) {
+        if (targetingTank && activeTank && Math.abs(z.x - activeTank.tk.x) < 170) {
+          const targetCenterY = activeTank.tk.feetY - (z.height || z.size) * 0.44;
+          const dy = targetCenterY - z.y;
+          z.y += Math.sign(dy) * Math.min(Math.abs(dy), 36 * slowMult * dt);
+        } else if (!z.isRanged && z.x < grannyEdgeX + 160) {
           const targetCenterY = (granny.y + granny.height * 0.44) - (z.height || z.size) * 0.44;
           const dy = targetCenterY - z.y;
           z.y += Math.sign(dy) * Math.min(Math.abs(dy), 26 * slowMult * dt);
@@ -3531,23 +4003,34 @@
         z.attackCooldown -= dt * slowMult;
         if (z.attackCooldown <= 0) {
           if (z.isRanged) {
-            // Дальняя атака «НЕ шалава» с центра поля — кидает бюстгальтер по дуге в бабку!
+            // Дальняя атака «НЕ шалава» — кидает бюстгальтер по дуге в Яростную бабку (если та на поле) или в главную бабку!
+            const hitTank = targetingTank && activeTank && activeTank.tk.hp > 0;
             z.attackCooldown = 1.95;
             z.lunge = 14;
             sfxEnemyThrow();
+            const tgtX = hitTank ? activeTank.tk.x : granny.x;
+            const tgtY = hitTank
+              ? activeTank.tk.feetY - activeTank.rt.height * 0.52
+              : granny.y - granny.height * 0.08;
             enemyProjectiles.push({
               kind: 'bra',
               startX: z.x - (z.width || 60) * 0.3,
               startY: z.y - (z.height || 100) * 0.12,
               x: z.x - (z.width || 60) * 0.3,
               y: z.y - (z.height || 100) * 0.12,
-              targetX: granny.x,
-              targetY: granny.y - granny.height * 0.08,
+              targetX: tgtX,
+              targetY: tgtY,
+              targetTank: hitTank,
               progress: 0,
-              duration: 0.92,
+              duration: hitTank ? 0.62 : 0.92,
               spin: 0,
               damage: z.damage,
             });
+          } else if (targetingTank && activeTank && activeTank.tk.hp > 0) {
+            // Все ближние зомби бьют Яростную бабку вместо главной бабки!
+            z.attackCooldown = 1.05;
+            z.lunge = 16;
+            damageFuriousTank(activeTank.rt, z.damage, z);
           } else {
             z.attackCooldown = 1.05;
             z.lunge = 18;
@@ -3587,8 +4070,13 @@
 
       if (ep.progress >= 1) {
         enemyProjectiles.splice(i, 1);
-        damageGranny(ep.damage, null);
-        if (isGameOver) return;
+        const liveTank = getActiveTankSlot();
+        if (liveTank && liveTank.tk.hp > 0 && (ep.targetTank || liveTank.tk.x >= granny.x)) {
+          damageFuriousTank(liveTank.rt, ep.damage, null);
+        } else {
+          damageGranny(ep.damage, null);
+          if (isGameOver) return;
+        }
       }
     }
 
@@ -4147,6 +4635,32 @@
         return;
       }
 
+      // 2. Если это Яростная бабка и она сейчас вышла на дорожку — на слоте остаётся табличка «В бою!»
+      const tankOutOnLane =
+        def.kind === 'tank' &&
+        rt.tank &&
+        rt.tank.mode !== 'heal' &&
+        !wavesStopped;
+      if (tankOutOnLane) {
+        ctx.save();
+        const tag = rt.tank.mode === 'rage' ? 'ЯРОСТЬ!' : 'В бою!';
+        ctx.font = '800 11px "Nunito", "Segoe UI", sans-serif';
+        const pillW = Math.max(54, ctx.measureText(tag).width + 14);
+        const pillH = 17;
+        ctx.fillStyle = rt.tank.mode === 'rage' ? '#b91c1c' : '#4b2910';
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2;
+        roundRect(ctx, rt.x - pillW / 2, rt.feetY - 9, pillW, pillH, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(tag, rt.x, rt.feetY - 0.5);
+        ctx.restore();
+        return;
+      }
+
       // 2. Поставленная бабка (спрайт из sprites.js ИЛИ аккуратная заглушка)
       const waveBob = rt.buffAnimTimer > 0 ? Math.sin(rt.buffAnimTimer * 18) * 5 : 0;
       const ax = rt.x - rt.recoil;
@@ -4203,7 +4717,8 @@
           def.id === 'hero_tatyana' ||
           def.id === 'hero_patriotka' ||
           def.id === 'hero_sova' ||
-          def.id === 'hero_antibiden'
+          def.id === 'hero_antibiden' ||
+          def.id === 'hero_furious'
             ? rt.height * 1.12
             : rt.height;
         const drawW = drawH * aspect;
@@ -4329,6 +4844,21 @@
         ctx.restore();
       }
 
+      // Полоска лечения Яростной бабки на слоте (когда она отдыхает после Ярости/боя)
+      if (def.kind === 'tank' && rt.tank && rt.tank.mode === 'heal') {
+        const hpRatio = Math.max(0, Math.min(1, rt.tank.hp / Math.max(1, rt.tank.maxHp)));
+        const bw = 58;
+        const bh = 7;
+        const bx = ax - bw / 2;
+        const by = rt.feetY + 11;
+        ctx.fillStyle = 'rgba(20, 10, 4, 0.82)';
+        roundRect(ctx, bx, by, bw, bh, 3.5);
+        ctx.fill();
+        ctx.fillStyle = '#4ade80';
+        roundRect(ctx, bx + 1, by + 1, (bw - 2) * hpRatio, bh - 2, 2.5);
+        ctx.fill();
+      }
+
       // Полоска зарядки способности под помощницами
       if ((def.kind === 'buffer' || def.kind === 'artillery' || def.kind === 'owl' || def.kind === 'dollar') && rt.maxCooldown > 0) {
         const charge = Math.max(0, Math.min(1, 1 - rt.cooldown / rt.maxCooldown));
@@ -4374,19 +4904,19 @@
   }
 
   function drawDefenseSquad() {
-    // Расходящиеся кофейные волны бодрости от Татьяны
+    // Расходящиеся кофейные волны бодрости от Татьяны и оглушающие ударные волны Ярости!
     for (const w of coffeeWaves) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, (w.life / w.maxLife) * 0.75);
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 5;
+      ctx.globalAlpha = Math.max(0, (w.life / w.maxLife) * 0.8);
+      ctx.strokeStyle = w.isRage ? '#ef4444' : '#fde047';
+      ctx.lineWidth = w.isRage ? 7 : 5;
       ctx.beginPath();
       ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = '#d97706';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = w.isRage ? '#fde047' : '#d97706';
+      ctx.lineWidth = w.isRage ? 3 : 2;
       ctx.beginPath();
-      ctx.arc(w.x, w.y, Math.max(2, w.radius - 7), 0, Math.PI * 2);
+      ctx.arc(w.x, w.y, Math.max(2, w.radius - 9), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -4567,11 +5097,132 @@
     ctx.fillText(hpText, gx, barY - 4);
   }
 
-  function drawZombies() {
-    // Сортируем по Y, чтобы нижние зомби красиво перекрывали верхних
-    const sorted = [...zombies].sort((a, b) => a.y - b.y);
+  function drawFuriousTankOnLane(rt, tk) {
+    const isRage = tk.mode === 'rage';
+    const isMoving = tk.mode === 'advance' || tk.mode === 'retreat' || isRage;
+    const shakeX = tk.hurtShake > 0 ? (Math.random() - 0.5) * tk.hurtShake : 0;
+    const stepBob = isMoving ? -Math.abs(Math.sin(tk.walkPhase || 0)) * 7 : 0;
+    const stepTilt = isMoving ? Math.sin(tk.walkPhase || 0) * (isRage ? 0.08 : 0.045) : 0;
+    const swingTilt = tk.swingAnim > 0 ? 0.14 * (tk.facing || 1) : 0;
 
-    for (const z of sorted) {
+    const tx = tk.x + shakeX;
+    const feetY = tk.feetY;
+    const drawH = rt.height * 1.14;
+
+    // 1. Тень и огненно-красная аура ЯРОСТИ под ногами
+    ctx.save();
+    if (isRage) {
+      const pulse = 1 + Math.sin(performance.now() * 0.02) * 0.08;
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(tx, feetY, rt.width * 0.66 * pulse, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(tx, feetY, rt.width * 0.45, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. Выбор спрайта (Ярость / Удар тростью / Обычный ход)
+    let sprite = window.SPRITES.heroes && window.SPRITES.heroes.hero_furious;
+    let usingRageSprite = false;
+    if (tk.swingAnim > 0 && window.SPRITES.heroes.hero_furious_attack) {
+      sprite = window.SPRITES.heroes.hero_furious_attack;
+    } else if (isRage && window.SPRITES.heroes.hero_furious_rage) {
+      sprite = window.SPRITES.heroes.hero_furious_rage;
+      usingRageSprite = true;
+    }
+
+    ctx.save();
+    ctx.translate(tx, feetY + stepBob);
+    ctx.rotate(stepTilt + swingTilt);
+    if ((tk.facing || 1) < 0) ctx.scale(-1, 1);
+
+    if (tk.hitFlash > 0) {
+      ctx.filter = 'brightness(1.3) sepia(0.4) hue-rotate(-35deg) saturate(2.2)';
+    } else if (isRage) {
+      ctx.filter = 'brightness(1.12) saturate(1.35) drop-shadow(0 0 8px rgba(239, 68, 68, 0.7))';
+    }
+
+    if (sprite) {
+      const spriteDrawH = usingRageSprite ? drawH * 1.18 : drawH;
+      const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
+      const drawW = spriteDrawH * aspect;
+      ctx.drawImage(sprite, -drawW / 2, -spriteDrawH + 6, drawW, spriteDrawH);
+    }
+    ctx.filter = 'none';
+
+    // Рисованная дуга взмаха трости при ударе!
+    if (tk.swingAnim > 0) {
+      ctx.strokeStyle = isRage ? '#fde047' : 'rgba(255, 245, 220, 0.85)';
+      ctx.lineWidth = isRage ? 5 : 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(28, -drawH * 0.48, isRage ? 42 : 30, -0.9, 0.85);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. Полоска HP танка с риской 50% (порог Ярости!) или таймером Ярости
+    const barW = 78;
+    const barH = 10;
+    const bx = tx - barW / 2;
+    const by = feetY - drawH - 12;
+    const hpRatio = Math.max(0, Math.min(1, tk.hp / Math.max(1, tk.maxHp)));
+
+    ctx.fillStyle = 'rgba(20, 10, 4, 0.8)';
+    roundRect(ctx, bx, by, barW, barH, 4);
+    ctx.fill();
+    ctx.fillStyle = isRage ? '#ef4444' : hpRatio > 0.5 ? '#38bdf8' : '#f59e0b';
+    if (hpRatio > 0) {
+      roundRect(ctx, bx + 1.5, by + 1.5, (barW - 3) * hpRatio, barH - 3, 3);
+      ctx.fill();
+    }
+    // Риска порога Ярости 50%
+    if (!tk.rageUsed) {
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(bx + barW * 0.5 - 1, by, 2, barH);
+    }
+
+    ctx.font = '800 10.5px "Nunito", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(20, 10, 4, 0.9)';
+    const lbl = isRage
+      ? `ЯРОСТЬ ${tk.rageTimer.toFixed(1)}с`
+      : `${formatNum(Math.ceil(tk.hp))}/${formatNum(tk.maxHp)}`;
+    ctx.strokeText(lbl, tx, by - 4);
+    ctx.fillStyle = isRage ? '#fde047' : '#e0f2fe';
+    ctx.fillText(lbl, tx, by - 4);
+  }
+
+  function drawZombies() {
+    // Собираем зомби и вышедшую на дорожку Яростную бабку и сортируем по feetY для правильного перекрытия!
+    const drawItems = zombies.map((z) => ({
+      kind: 'zombie',
+      z,
+      feetY: z.y + (z.height || z.size) * 0.44,
+    }));
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const def = getSlotHero(i);
+      const rt = slotRuntime[i];
+      if (def && def.kind === 'tank' && rt && rt.tank && rt.tank.mode !== 'heal' && !wavesStopped) {
+        drawItems.push({ kind: 'tank', rt, tk: rt.tank, feetY: rt.tank.feetY });
+      }
+    }
+    drawItems.sort((a, b) => a.feetY - b.feetY);
+
+    for (const item of drawItems) {
+      if (item.kind === 'tank') {
+        drawFuriousTankOnLane(item.rt, item.tk);
+        continue;
+      }
+      const z = item.z;
       const shakeX = z.shake > 0 ? (Math.random() - 0.5) * z.shake : 0;
       const walkBlend = z.walkBlend !== undefined ? z.walkBlend : 1;
       const walkSin = Math.sin(z.walkPhase || 0) * walkBlend;
@@ -4748,6 +5399,33 @@
       ctx.strokeText(fullLabel, zx, barY - 4);
       ctx.fillStyle = z.stolenCoins > 0 ? '#fca5a5' : (z.badgeColor || '#fff5dc');
       ctx.fillText(fullLabel, zx, barY - 4);
+
+      // Кружащиеся золотые звёздочки оглушения над головой зомби (от крика «СКОЛЬКО?!»)!
+      if (z.stunTimer > 0) {
+        const spinT = performance.now() * 0.008;
+        ctx.save();
+        for (let s = 0; s < 3; s++) {
+          const ang = spinT + (s * Math.PI * 2) / 3;
+          const sx = zx + Math.cos(ang) * 22;
+          const sy = zy - zh * 0.48 + Math.sin(ang) * 7;
+          ctx.fillStyle = '#fde047';
+          ctx.strokeStyle = '#241206';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let p = 0; p < 10; p++) {
+            const rr = p % 2 === 0 ? 5.2 : 2.3;
+            const pa = (p * Math.PI) / 5 - Math.PI / 2;
+            const px = sx + Math.cos(pa) * rr;
+            const py = sy + Math.sin(pa) * rr;
+            if (p === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 
@@ -5612,6 +6290,7 @@
     if (rafId) cancelAnimationFrame(rafId);
     window.GameAPI.logout();
     currentUser = null;
+    slotRuntime.forEach((rt) => { rt.tank = null; });
     zombies = [];
     needles = [];
     enemyProjectiles = [];
@@ -5687,6 +6366,7 @@
     scorchMarks = [];
     owls = [];
     dollarBills = [];
+    slotRuntime.forEach((rt) => { rt.tank = null; });
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;

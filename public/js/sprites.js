@@ -22,6 +22,9 @@ window.SPRITE_PATHS = {
     hero_antibiden: '/assets/antibiden-idle.png',
     hero_antibiden_crush: '/assets/antibiden-crush.png',
     hero_antibiden_cast: '/assets/antibiden-cast.png',
+    hero_furious: '/assets/furious-idle.png',
+    hero_furious_attack: '/assets/furious-attack.png',
+    hero_furious_rage: '/assets/furious-rage.png',
   },
   heroRigs: {
     granny: {
@@ -48,6 +51,11 @@ window.SPRITE_PATHS = {
       body: '/assets/antibiden-body.png',
       head: '/assets/antibiden-head.png',
       headBlink: '/assets/antibiden-head-blink.png',
+    },
+    hero_furious: {
+      body: '/assets/furious-body.png',
+      head: '/assets/furious-head.png',
+      headBlink: '/assets/furious-head-blink.png',
     },
   },
   owl: '/assets/owl-fly.png',
@@ -91,6 +99,7 @@ window.HERO_RIG_META = {
   hero_patriotka: { headPiv: [0.45, 0.24], swayAmp: 0.018, headAmp: 0.078, headFreq: 1.25, breathAmp: 0.014 },
   hero_sova:      { headPiv: [0.62, 0.25], swayAmp: 0.020, headAmp: 0.092, headFreq: 1.45, breathAmp: 0.015 },
   hero_antibiden: { headPiv: [0.55, 0.27], swayAmp: 0.022, headAmp: 0.085, headFreq: 1.38, breathAmp: 0.015 },
+  hero_furious:   { headPiv: [0.48, 0.25], swayAmp: 0.020, headAmp: 0.082, headFreq: 1.42, breathAmp: 0.015 },
 };
 
 // Нормированные точки крепления бёдер (0..1) и характер походки каждого зомби
@@ -114,6 +123,9 @@ window.SPRITES = {
     hero_antibiden: null,
     hero_antibiden_crush: null,
     hero_antibiden_cast: null,
+    hero_furious: null,
+    hero_furious_attack: null,
+    hero_furious_rage: null,
   },
   heroRigs: {
     granny: { body: null, head: null, headBlink: null },
@@ -121,6 +133,7 @@ window.SPRITES = {
     hero_patriotka: { body: null, head: null, headBlink: null },
     hero_sova: { body: null, head: null, headBlink: null },
     hero_antibiden: { body: null, head: null, headBlink: null },
+    hero_furious: { body: null, head: null, headBlink: null },
   },
   owl: null,
   zombies: {
