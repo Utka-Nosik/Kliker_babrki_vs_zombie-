@@ -1,8 +1,9 @@
 /**
  * Конфигурация спрайтов игры "Бабки против Зомби".
  *
- * Главная бабка: granny-idle.png + кадр злой атаки.
- * Бабки-помощницы: Татьяна из кофе, Патриотка.
+ * Главная бабка и все 4 помощницы:
+ * - Боевые позы + Live2D-разбивка (body + head + headBlink) для плавной 60fps живой анимации
+ *   (дыхание, покачивание кресла, повороты/кивки головы, естественное моргание!).
  * Зомби: Врач, Мошенник, Крупная Контролёрша, НЕ шалава —
  * каждый со скелетной разбивкой (torso + legL + legR) для плавной 60fps анимации шага!
  */
@@ -21,6 +22,33 @@ window.SPRITE_PATHS = {
     hero_antibiden: '/assets/antibiden-idle.png',
     hero_antibiden_crush: '/assets/antibiden-crush.png',
     hero_antibiden_cast: '/assets/antibiden-cast.png',
+  },
+  heroRigs: {
+    granny: {
+      body: '/assets/granny-body.png',
+      head: '/assets/granny-head.png',
+      headBlink: '/assets/granny-head-blink.png',
+    },
+    hero_tatyana: {
+      body: '/assets/tatyana-body.png',
+      head: '/assets/tatyana-head.png',
+      headBlink: '/assets/tatyana-head-blink.png',
+    },
+    hero_patriotka: {
+      body: '/assets/patriotka-body.png',
+      head: '/assets/patriotka-head.png',
+      headBlink: '/assets/patriotka-head-blink.png',
+    },
+    hero_sova: {
+      body: '/assets/sova-body.png',
+      head: '/assets/sova-head.png',
+      headBlink: '/assets/sova-head-blink.png',
+    },
+    hero_antibiden: {
+      body: '/assets/antibiden-body.png',
+      head: '/assets/antibiden-head.png',
+      headBlink: '/assets/antibiden-head-blink.png',
+    },
   },
   owl: '/assets/owl-fly.png',
   zombies: {
@@ -56,6 +84,15 @@ window.SPRITE_PATHS = {
   background: '/assets/bg-dacha.jpg',
 };
 
+// Нормированные точки крепления шеи и характер живой анимации каждой бабки
+window.HERO_RIG_META = {
+  granny:         { headPiv: [0.38, 0.27], rockPiv: [0.35, 0.90], rockAmp: 0.042, headAmp: 0.075, headFreq: 1.35, breathAmp: 0.011 },
+  hero_tatyana:   { headPiv: [0.37, 0.27], swayAmp: 0.022, headAmp: 0.088, headFreq: 1.55, breathAmp: 0.015 },
+  hero_patriotka: { headPiv: [0.45, 0.24], swayAmp: 0.018, headAmp: 0.078, headFreq: 1.25, breathAmp: 0.014 },
+  hero_sova:      { headPiv: [0.62, 0.25], swayAmp: 0.020, headAmp: 0.092, headFreq: 1.45, breathAmp: 0.015 },
+  hero_antibiden: { headPiv: [0.55, 0.27], swayAmp: 0.022, headAmp: 0.085, headFreq: 1.38, breathAmp: 0.015 },
+};
+
 // Нормированные точки крепления бёдер (0..1) и характер походки каждого зомби
 window.ZOMBIE_RIG_META = {
   doctor:     { pivL: [0.50, 0.66], pivR: [0.62, 0.68], strideAmp: 0.36, stepRate: 0.115, liftPx: 0.026, torsoTilt: 0.055 },
@@ -77,6 +114,13 @@ window.SPRITES = {
     hero_antibiden: null,
     hero_antibiden_crush: null,
     hero_antibiden_cast: null,
+  },
+  heroRigs: {
+    granny: { body: null, head: null, headBlink: null },
+    hero_tatyana: { body: null, head: null, headBlink: null },
+    hero_patriotka: { body: null, head: null, headBlink: null },
+    hero_sova: { body: null, head: null, headBlink: null },
+    hero_antibiden: { body: null, head: null, headBlink: null },
   },
   owl: null,
   zombies: {
@@ -112,17 +156,17 @@ window.SPRITES = {
       continue;
     }
 
-    if (key === 'zombieRigs' && src && typeof src === 'object') {
-      for (const [zType, parts] of Object.entries(src)) {
-        if (!window.SPRITES.zombieRigs[zType]) {
-          window.SPRITES.zombieRigs[zType] = { torso: null, legL: null, legR: null };
+    if ((key === 'zombieRigs' || key === 'heroRigs') && src && typeof src === 'object') {
+      for (const [entityKey, parts] of Object.entries(src)) {
+        if (!window.SPRITES[key][entityKey]) {
+          window.SPRITES[key][entityKey] = {};
         }
         for (const [partName, partSrc] of Object.entries(parts)) {
           if (!partSrc) continue;
           const img = new Image();
           img.src = partSrc;
           img.onload = () => {
-            window.SPRITES.zombieRigs[zType][partName] = img;
+            window.SPRITES[key][entityKey][partName] = img;
           };
         }
       }

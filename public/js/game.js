@@ -362,15 +362,102 @@
     if (!allowSfx('throw', 150)) return;
     playTone(460, 740, 0.1, 'sine', 0.042);
   }
+  // ===== Сочные живые Foley-звуки атак всех бабок (шорох долларов, «фыыышшш» ветер, шипение кофе, крылья совы!) =====
+  function playFilteredNoise(freqStart, freqEnd, duration, filterType = 'bandpass', Q = 2.0, volume = 0.08, delay = 0) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const t0 = ac.currentTime + delay;
+      const src = ac.createBufferSource();
+      src.buffer = getNoiseBuffer(ac);
+      const flt = ac.createBiquadFilter();
+      flt.type = filterType;
+      flt.frequency.setValueAtTime(Math.max(60, freqStart), t0);
+      flt.frequency.exponentialRampToValueAtTime(Math.max(60, freqEnd), t0 + duration);
+      if (filterType === 'bandpass') flt.Q.value = Q;
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + Math.min(0.04, duration * 0.22));
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+      src.connect(flt);
+      flt.connect(gain);
+      gain.connect(ac.destination);
+      src.start(t0);
+      src.stop(t0 + duration + 0.02);
+    } catch {
+      // ignore
+    }
+  }
+
   function sfxOwlSwoop() {
     if (!allowSfx('owl', 160)) return;
-    playTone(700, 340, 0.16, 'triangle', 0.045);
-    setTimeout(() => playTone(380, 590, 0.12, 'sine', 0.038), 100);
+    // Мягкие взмахи крыльев совы «фввух-фввух» + лёгкий свист пикирования
+    playFilteredNoise(420, 170, 0.18, 'lowpass', 1.2, 0.085, 0);
+    playFilteredNoise(480, 190, 0.16, 'lowpass', 1.2, 0.07, 0.16);
+    playTone(620, 340, 0.15, 'triangle', 0.032);
   }
-  function sfxDollarCast() {
-    if (!allowSfx('dollar', 200)) return;
-    playTone(280, 560, 0.22, 'triangle', 0.045);
-    setTimeout(() => playTone(520, 310, 0.24, 'sine', 0.04), 160);
+
+  function sfxOwlGrab(isBoss = false) {
+    if (!allowSfx('owlgrab', 120)) return;
+    if (isBoss) {
+      // Резкий удар когтей по боссу + треск
+      playFilteredNoise(2400, 750, 0.16, 'bandpass', 2.2, 0.11, 0);
+      playTone(210, 85, 0.14, 'sawtooth', 0.06);
+    } else {
+      // Хват когтями «швик!» + весёлый подъём вверх!
+      playFilteredNoise(1800, 900, 0.11, 'bandpass', 2.5, 0.075, 0);
+      playTone(340, 820, 0.22, 'sine', 0.045);
+    }
+  }
+
+  function sfxDollarBurn() {
+    if (!allowSfx('dburn', 180)) return;
+    // Хруст/шорох сминаемого доллара + вспышка огня и треск бумаги!
+    playFilteredNoise(2800, 1400, 0.12, 'bandpass', 2.8, 0.075, 0);
+    playFilteredNoise(3200, 1100, 0.14, 'bandpass', 2.4, 0.07, 0.11);
+    playFilteredNoise(1400, 420, 0.28, 'bandpass', 1.5, 0.09, 0.22);
+    playTone(240, 420, 0.18, 'triangle', 0.035);
+  }
+
+  function sfxDollarWhoosh() {
+    if (!allowSfx('dwhoosh', 200)) return;
+    // Сочный вихрь-ветер «фыыыыышшшш» + шорох разлетающихся купюр!
+    playFilteredNoise(340, 1550, 0.34, 'bandpass', 2.6, 0.11, 0);
+    playFilteredNoise(1500, 460, 0.38, 'bandpass', 2.2, 0.095, 0.28);
+    // Шорох пачки долларов
+    playFilteredNoise(3400, 1900, 0.11, 'highpass', 1.0, 0.04, 0.08);
+    playFilteredNoise(3100, 1700, 0.11, 'highpass', 1.0, 0.04, 0.22);
+    playFilteredNoise(2900, 1500, 0.12, 'highpass', 1.0, 0.038, 0.36);
+  }
+
+  function sfxDollarHit() {
+    if (!allowSfx('dhit', 95)) return;
+    // Хлопок бумажной купюры + короткий огненный треск «чшш!»
+    playFilteredNoise(2600, 950, 0.09, 'bandpass', 2.6, 0.06, 0);
+    playTone(320, 150, 0.05, 'triangle', 0.024);
+  }
+
+  function sfxCoffeeThrow() {
+    if (!allowSfx('cthrow', 140)) return;
+    // Булькающий всплеск горячего кофе из кружки
+    playTone(310, 640, 0.09, 'sine', 0.038);
+    playFilteredNoise(1200, 2200, 0.09, 'bandpass', 3.0, 0.04, 0.02);
+  }
+
+  function sfxCoffeeSplash() {
+    if (!allowSfx('csplash', 110)) return;
+    // Шипение и лёгкий треск кипящего кофе при попадании по зомби «пшшш-треск!»
+    playFilteredNoise(2800, 950, 0.18, 'bandpass', 1.8, 0.08, 0);
+    playFilteredNoise(4200, 2200, 0.06, 'highpass', 1.0, 0.045, 0.03);
+    playFilteredNoise(3800, 1800, 0.05, 'highpass', 1.0, 0.035, 0.09);
+    playTone(260, 130, 0.07, 'sine', 0.026);
+  }
+
+  function sfxCoffeeBuff() {
+    if (!allowSfx('cbuff', 200)) return;
+    // Бодрый звон кружки + тёплый аккорд бодрости
+    playTone(580, 920, 0.13, 'triangle', 0.048);
+    setTimeout(() => playTone(880, 1320, 0.16, 'sine', 0.04), 80);
   }
   let noiseBuffer = null;
   function getNoiseBuffer(ac) {
@@ -822,7 +909,7 @@
   ];
 
   const SLOT_COUNT = 4;
-  // Runtime-позиции и таймеры 4 мест во дворе около главной бабки
+  // Runtime-позиции, таймеры и живая idle-анимация (дыхание, кивки, моргание) 4 мест во дворе
   const slotRuntime = Array.from({ length: SLOT_COUNT }, (_, idx) => ({
     slotIndex: idx,
     x: 90,
@@ -838,6 +925,9 @@
     recoil: 0,
     buffAnimTimer: 0,
     hovered: false,
+    idlePhase: idx * 1.7 + Math.random() * 2,
+    blinkTimer: 1.4 + idx * 0.8 + Math.random() * 2.2,
+    blinkDur: 0,
   }));
 
   function getHeroById(id) {
@@ -971,10 +1061,10 @@
     return { cd, count, bossHpPct, bossFlatDmg };
   }
 
-  // Честная «АнтиБайден» (откат 24с -> 18с, поднимает 12..18 слегка горящих долларов, отталкивает + вешает ожог +22%..+45% входящего урона!)
+  // Честная «АнтиБайден» (откат 17.5с -> 12.5с, поднимает 12..18 слегка горящих долларов, отталкивает + вешает ожог +22%..+45% входящего урона!)
   function getAntiBidenStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const cd = Math.max(18.0, 24.0 - (safeLvl - 1) * 0.25);
+    const cd = Math.max(12.5, 17.5 - (safeLvl - 1) * 0.22);
     const billCount = Math.min(18, 12 + Math.floor((safeLvl - 1) / 5));
     const billDmg = Math.round(
       (5 + safeLvl * 2.4) * Math.pow(1.22, Math.max(0, safeLvl - 1)) +
@@ -1571,6 +1661,9 @@
     attackFrameIdx: 0,    // текущий кадр анимации атаки
     attackFrameTimer: 0,
     attackTilt: 0,        // небольшой наклон кресла-качалки при броске
+    idlePhase: 0,         // живая фаза покачивания кресла и дыхания
+    blinkTimer: 2.4,      // таймер естественного моргания
+    blinkDur: 0,
   };
 
   // Размеры холста (в CSS-пикселях) и геометрия дачной дорожки
@@ -2425,6 +2518,7 @@
       extraKnockback: 6,
       slowSec: 1.6,
     });
+    sfxCoffeeThrow();
     rt.recoil = 5;
   }
 
@@ -2538,6 +2632,8 @@
 
     if (zombie.hp <= 0) {
       killZombie(zombie);
+    } else if (projOpts && projOpts.projectile === 'coffee') {
+      sfxCoffeeSplash();
     } else if (!projOpts || !projOpts.silent) {
       sfxHit();
     }
@@ -2720,8 +2816,8 @@
       });
     }
 
-    // Приятный звук кружки + реплика «Я Татьяна!» через единый канал по кругу (без перебивания!)
-    playTone(520, 880, 0.14, 'triangle', 0.045);
+    // Бодрый звон кружки + реплика «Я Татьяна!» через единый канал по кругу (без перебивания!)
+    sfxCoffeeBuff();
     tryPlayBattleVoice('hero_tatyana', tatyanaBuffAudio, {
       perHeroCd: 20000,
       chance: 0.55,
@@ -3008,7 +3104,13 @@
       maxLife: 1.5,
     });
 
-    sfxDollarCast();
+    // Фаза 1: шорох смятия + треск огня сгорающего доллара; через 0.72с — «фыыышшш» ветер-вихрь купюр!
+    sfxDollarBurn();
+    setTimeout(() => {
+      if (gameRunning && !isGameOver && !wavesStopped) {
+        sfxDollarWhoosh();
+      }
+    }, 720);
     tryPlayBattleVoice('hero_antibiden', antibidenUltAudio, {
       perHeroCd: 22000,
       chance: 0.65,
@@ -3065,9 +3167,31 @@
       }
     }
 
-    // Пассивные атаки и баффы бабок-помощниц на 4 слотах (во время остановки волн просто спокойно стоят!)
+    // Живое дыхание, покачивание и естественное моргание главной бабки (работает даже в мирном режиме!)
+    granny.idlePhase += dt;
+    if (granny.blinkDur > 0) {
+      granny.blinkDur = Math.max(0, granny.blinkDur - dt);
+    } else {
+      granny.blinkTimer -= dt;
+      if (granny.blinkTimer <= 0) {
+        granny.blinkDur = 0.14;
+        granny.blinkTimer = Math.random() < 0.22 ? 0.28 : 2.3 + Math.random() * 2.8;
+      }
+    }
+
+    // Пассивные атаки и баффы бабок-помощниц на 4 слотах (живая idle-анимация работает всегда!)
     for (let i = 0; i < SLOT_COUNT; i++) {
       const rt = slotRuntime[i];
+      rt.idlePhase += dt;
+      if (rt.blinkDur > 0) {
+        rt.blinkDur = Math.max(0, rt.blinkDur - dt);
+      } else {
+        rt.blinkTimer -= dt;
+        if (rt.blinkTimer <= 0) {
+          rt.blinkDur = 0.14;
+          rt.blinkTimer = Math.random() < 0.2 ? 0.26 : 2.1 + Math.random() * 3.1;
+        }
+      }
       if (rt.recoil > 0) rt.recoil = Math.max(0, rt.recoil - 55 * dt);
       if (rt.buffAnimTimer > 0) rt.buffAnimTimer = Math.max(0, rt.buffAnimTimer - dt);
 
@@ -3453,6 +3577,7 @@
           o.y = goalY;
           if (target.isBoss) {
             // Против БОССА: не может унести, но наносит сокрушительный удар % от макс. HP + бонус!
+            sfxOwlGrab(true);
             const bossDmg = Math.round(target.maxHp * (o.bossHpPct || 0.2) + (o.bossFlatDmg || 80));
             damageZombie(target, bossDmg, true, true, { extraKnockback: 16 });
             screenShake = Math.min(14, screenShake + 7);
@@ -3486,6 +3611,7 @@
             o.vy = -580;
           } else {
             // Обычного зомби сова ХВАТАЕТ КОГТЯМИ И УНОСИТ ВВЕРХ!
+            sfxOwlGrab(false);
             o.carried = {
               type: target.type,
               width: target.width || target.size,
@@ -3624,7 +3750,8 @@
           target.dollarVulnPct = Math.max(target.dollarVulnPct || 0, b.vulnPct);
           target.dollarBurnTick = Math.min(target.dollarBurnTick || 0.7, 0.7);
           target.dollarBurnDps = Math.max(target.dollarBurnDps || 0, Math.round(b.damage * 0.25));
-          damageZombie(target, b.damage, false, true, { extraKnockback: b.knockback, silent: wasBurned });
+          sfxDollarHit();
+          damageZombie(target, b.damage, false, true, { extraKnockback: b.knockback, silent: true });
           if (!wasBurned && zombies.includes(target)) {
             floatingTexts.push({
               x: target.x,
@@ -3959,7 +4086,107 @@
             ? rt.height * 1.12
             : rt.height;
         const drawW = drawH * aspect;
-        ctx.drawImage(sprite, ax - drawW / 2, rt.feetY - drawH + 8 + waveBob, drawW, drawH);
+        const rig = window.SPRITES.heroRigs && window.SPRITES.heroRigs[def.id];
+        const meta = window.HERO_RIG_META && window.HERO_RIG_META[def.id];
+        const useLiveRig = rt.buffAnimTimer <= 0 && rig && rig.body && rig.head;
+
+        const t = rt.idlePhase || 0;
+        const breath = Math.sin(t * 2.35) * ((meta && meta.breathAmp) || 0.015);
+        const bodySway = rt.buffAnimTimer > 0
+          ? Math.sin(t * 14) * 0.032
+          : Math.sin(t * 1.15) * ((meta && meta.swayAmp) || 0.02);
+
+        ctx.save();
+        // Привязываем дыхание и лёгкое покачивание к ногам на земле (feetY), чтобы бабка не «плавала»!
+        const anchorX = ax;
+        const anchorY = rt.feetY + 8 + waveBob;
+        ctx.translate(anchorX, anchorY);
+        ctx.rotate(bodySway);
+        ctx.scale(1 - breath * 0.6, 1 + breath);
+
+        if (useLiveRig) {
+          // 1. Тело помощницы
+          ctx.drawImage(rig.body, -drawW / 2, -drawH, drawW, drawH);
+
+          // 2. Анимированная голова (плавно поворачивается, кивает и естественно моргает!)
+          const piv = (meta && meta.headPiv) || [0.5, 0.26];
+          const headAngle =
+            Math.sin(t * ((meta && meta.headFreq) || 1.4)) * ((meta && meta.headAmp) || 0.085) +
+            Math.sin(t * 0.63) * 0.028;
+          const headNodY = Math.sin(t * 2.35 - 0.5) * 2.2;
+          const headImg = rt.blinkDur > 0 && rig.headBlink ? rig.headBlink : rig.head;
+
+          const pivLocalX = (piv[0] - 0.5) * drawW;
+          const pivLocalY = (piv[1] - 1.0) * drawH + headNodY;
+          ctx.save();
+          ctx.translate(pivLocalX, pivLocalY);
+          ctx.rotate(headAngle);
+          ctx.drawImage(headImg, -piv[0] * drawW, -piv[1] * drawH, drawW, drawH);
+          ctx.restore();
+
+          // 3. Мелкие живые детали: пар от кофе Татьяны, моргание совы на плече, блик доллара АнтиБайден!
+          if (def.id === 'hero_tatyana') {
+            ctx.save();
+            const mugX = drawW * 0.34;
+            const mugY = -drawH * 0.65;
+            for (let s = 0; s < 2; s++) {
+              const p = ((t * 0.55 + s * 0.5) % 1);
+              ctx.globalAlpha = Math.sin(p * Math.PI) * 0.45;
+              ctx.strokeStyle = '#fff9e6';
+              ctx.lineWidth = 1.8;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              const sx = mugX + (s === 0 ? -4 : 5) + Math.sin(p * 5 + s) * 3;
+              const sy = mugY - p * 18;
+              ctx.moveTo(sx, sy + 6);
+              ctx.quadraticCurveTo(sx + 3, sy + 2, sx - 1, sy - 3);
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else if (def.id === 'hero_sova' && Math.sin(t * 1.1) > 0.96) {
+            // Сова на плече периодически смешно моргает!
+            ctx.save();
+            ctx.strokeStyle = '#241206';
+            ctx.lineWidth = 1.8;
+            const ox1 = -drawW * 0.34;
+            const ox2 = -drawW * 0.25;
+            const oy = -drawH * 0.815;
+            ctx.beginPath();
+            ctx.moveTo(ox1 - 2.5, oy);
+            ctx.lineTo(ox1 + 2.5, oy);
+            ctx.moveTo(ox2 - 2.5, oy);
+            ctx.lineTo(ox2 + 2.5, oy);
+            ctx.stroke();
+            ctx.restore();
+          } else if (def.id === 'hero_antibiden') {
+            const glint = Math.max(0, Math.sin(t * 2.1));
+            if (glint > 0.78) {
+              ctx.save();
+              ctx.globalAlpha = (glint - 0.78) * 3.8;
+              ctx.fillStyle = '#fef08a';
+              const gx = drawW * 0.32;
+              const gy = -drawH * 0.59;
+              ctx.beginPath();
+              ctx.moveTo(gx, gy - 6);
+              ctx.lineTo(gx + 1.8, gy - 1.8);
+              ctx.lineTo(gx + 6, gy);
+              ctx.lineTo(gx + 1.8, gy + 1.8);
+              ctx.lineTo(gx, gy + 6);
+              ctx.lineTo(gx - 1.8, gy + 1.8);
+              ctx.lineTo(gx - 6, gy);
+              ctx.lineTo(gx - 1.8, gy - 1.8);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        } else {
+          // Боевая поза во время каста с живым пружинящим эффектом
+          const castPop = rt.buffAnimTimer > 0 ? 1 + Math.sin(t * 12) * 0.025 : 1;
+          ctx.scale(castPop, 2 - castPop);
+          ctx.drawImage(sprite, -drawW / 2, -drawH, drawW, drawH);
+        }
+        ctx.restore();
       } else {
         const bw = rt.width * 0.72;
         const bh = rt.height * 0.72;
@@ -4100,37 +4327,85 @@
     }
 
     const sprite = getActiveGrannySprite();
+    const gRig = window.SPRITES.heroRigs && window.SPRITES.heroRigs.granny;
+    const gMeta = window.HERO_RIG_META && window.HERO_RIG_META.granny;
+    const useLiveGranny = granny.attackTimer <= 0 && gRig && gRig.body && gRig.head;
 
     ctx.save();
     ctx.translate(gx, gy);
-    if (granny.attackTilt > 0) {
-      ctx.rotate(-granny.attackTilt);
-    }
 
-    if (sprite) {
-      // Сохраняем пропорции картинки бабки
-      const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
+    if (useLiveGranny) {
+      const aspect = gRig.body.naturalWidth / Math.max(1, gRig.body.naturalHeight);
       const drawH = h;
       const drawW = drawH * aspect;
+      const t = granny.idlePhase || 0;
+
+      // 1. Уютное покачивание кресла-качалки от нижней дуги полозьев + лёгкое дыхание!
+      const rockPiv = (gMeta && gMeta.rockPiv) || [0.35, 0.9];
+      const rockAngle = Math.sin(t * 1.65) * ((gMeta && gMeta.rockAmp) || 0.042);
+      const breath = Math.sin(t * 2.2) * ((gMeta && gMeta.breathAmp) || 0.011);
+
+      const rpX = (rockPiv[0] - 0.5) * drawW;
+      const rpY = (rockPiv[1] - 0.5) * drawH;
+      ctx.translate(rpX, rpY);
+      ctx.rotate(rockAngle);
+      ctx.scale(1 - breath * 0.5, 1 + breath);
+      ctx.translate(-rpX, -rpY);
 
       if (granny.hitFlash > 0) {
         ctx.filter = 'brightness(1.25) sepia(0.45) hue-rotate(-35deg) saturate(2.2)';
       }
-      ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      // Тело бабки + кресло-качалка + вязание
+      ctx.drawImage(gRig.body, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      // 2. Живая голова главной бабки (плавно кивает в такт вязанию, поглядывает на зомби и моргает!)
+      const hp = (gMeta && gMeta.headPiv) || [0.38, 0.27];
+      const headAngle =
+        Math.sin(t * ((gMeta && gMeta.headFreq) || 1.35)) * ((gMeta && gMeta.headAmp) || 0.075) +
+        Math.sin(t * 0.58) * 0.03;
+      const headNodY = Math.sin(t * 3.3) * 1.8; // лёгкий кивок в такт спицам!
+      const headImg = granny.blinkDur > 0 && gRig.headBlink ? gRig.headBlink : gRig.head;
+
+      const hpX = (hp[0] - 0.5) * drawW;
+      const hpY = (hp[1] - 0.5) * drawH + headNodY;
+      ctx.save();
+      ctx.translate(hpX, hpY);
+      ctx.rotate(headAngle);
+      ctx.drawImage(headImg, -hp[0] * drawW, -hp[1] * drawH, drawW, drawH);
+      ctx.restore();
+
       ctx.filter = 'none';
     } else {
-      // Фоллбэк, пока спрайт грузится
-      ctx.fillStyle = '#7c3aed';
-      ctx.strokeStyle = '#ddd6fe';
-      ctx.lineWidth = 3;
-      roundRect(ctx, -w / 2, -h / 2, w, h, 14);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 16px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('БАБКА', 0, 0);
+      if (granny.attackTilt > 0) {
+        ctx.rotate(-granny.attackTilt);
+      }
+
+      if (sprite) {
+        // Сохраняем пропорции картинки бабки
+        const aspect = sprite.naturalWidth / Math.max(1, sprite.naturalHeight);
+        const drawH = h;
+        const drawW = drawH * aspect;
+
+        if (granny.hitFlash > 0) {
+          ctx.filter = 'brightness(1.25) sepia(0.45) hue-rotate(-35deg) saturate(2.2)';
+        }
+        ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.filter = 'none';
+      } else {
+        // Фоллбэк, пока спрайт грузится
+        ctx.fillStyle = '#7c3aed';
+        ctx.strokeStyle = '#ddd6fe';
+        ctx.lineWidth = 3;
+        roundRect(ctx, -w / 2, -h / 2, w, h, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 16px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('БАБКА', 0, 0);
+      }
     }
     ctx.restore();
 
