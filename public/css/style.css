@@ -1706,65 +1706,190 @@ html, body {
   .btn-primary { padding: 10px; font-size: 14px; }
 }
 
-/* ===== Компактное окно подтверждения (Стоп волн / Выход из аккаунта) ===== */
-.confirm-card {
-  max-width: 420px;
-  width: calc(100vw - 28px);
-  padding: 18px 20px 20px;
+/* ===== Современное игровое окно подтверждения (Стоп волн / Выход из аккаунта) ===== */
+.confirm-dialog {
+  position: relative;
+  max-width: 410px;
+  width: calc(100vw - 32px);
+  padding: 0;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f4e3c1 100%);
+  border: 3.5px solid var(--ink);
+  box-shadow:
+    0 8px 0 var(--ink),
+    0 22px 48px rgba(0, 0, 0, 0.62);
+  overflow: visible;
+  animation: confirmPop 0.18s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
+@keyframes confirmPop {
+  from { opacity: 0; transform: scale(0.88) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.confirm-medallion {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #f59f00 0%, #c96a08 100%);
+  border: 3.5px solid var(--ink);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 245, 200, 0.6),
+    0 4px 0 var(--ink),
+    0 8px 16px rgba(0, 0, 0, 0.38);
+  z-index: 3;
+}
+
+.confirm-medallion .g-ico {
+  width: 28px;
+  height: 28px;
+}
+
+.confirm-dialog.is-danger .confirm-medallion {
+  background: linear-gradient(180deg, #f04438 0%, #a61b14 100%);
+}
+
+.confirm-x-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 2.5px solid var(--ink);
+  background: linear-gradient(180deg, #e34a3d 0%, #a61b14 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 220, 210, 0.4), 0 3px 0 var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 4;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.confirm-x-btn .g-ico {
+  width: 15px;
+  height: 15px;
+}
+
+.confirm-x-btn:hover { filter: brightness(1.1); }
+.confirm-x-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+
+.confirm-ribbon {
+  padding: 34px 44px 14px;
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, #7c4920 0%, #522c10 100%);
+  border-bottom: 3.5px solid var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 226, 175, 0.3);
+  text-align: center;
+}
+
+.confirm-dialog.is-danger .confirm-ribbon {
+  background: linear-gradient(180deg, #a8241c 0%, #6e130e 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 195, 185, 0.28);
+}
+
+.confirm-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 0.4px;
+  color: #fff8e6;
+  text-shadow: 0 2.5px 0 var(--ink);
+}
+
+.confirm-body {
+  padding: 16px 20px 20px;
+  text-align: center;
+}
+
+.confirm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 13px;
+  margin-bottom: 11px;
+  border-radius: 999px;
+  background: #ffe8a3;
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 rgba(36, 18, 6, 0.22);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  color: #3a1d06;
+}
+
+.confirm-badge.badge-boss {
+  background: #ffc9c9;
+  color: #7a0c0c;
+}
+
+.confirm-badge.badge-safe {
+  background: #d3f9d8;
+  color: #164e1c;
+}
+
+.confirm-badge .g-ico {
+  width: 15px;
+  height: 15px;
 }
 
 .confirm-message {
-  margin: 4px 0 18px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--parchment);
-  border: 2.5px solid var(--ink);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7);
-  color: #3b2008;
+  margin: 0 0 18px;
+  color: #2c1808;
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 800;
-  line-height: 1.45;
+  line-height: 1.48;
 }
 
 .confirm-actions {
   display: flex;
   gap: 10px;
-  justify-content: flex-end;
 }
 
 .btn-confirm-cancel,
 .btn-confirm-ok {
   flex: 1;
-  padding: 11px 14px;
-  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: 14px;
   font-family: var(--font-display);
   font-size: 14.5px;
   letter-spacing: 0.3px;
-  color: #fff9e6;
+  color: #fffaf0;
   cursor: pointer;
   transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.14s ease;
 }
 
 .btn-confirm-cancel {
   border: 2.5px solid var(--pvz-green-ink);
-  background: linear-gradient(180deg, #86dc3d 0%, #52a61c 58%, #3c8211 100%);
+  background: linear-gradient(180deg, #8ae040 0%, #52a61c 58%, #3c8211 100%);
   text-shadow: 0 2px 0 var(--pvz-green-ink);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 0 var(--pvz-green-ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.48), 0 4px 0 var(--pvz-green-ink);
 }
 
 .btn-confirm-ok {
   border: 2.5px solid var(--ink);
-  background: linear-gradient(180deg, #e09f3e 0%, #b56c1a 60%, #8c4d0e 100%);
+  background: linear-gradient(180deg, #f0a83a 0%, #c67214 60%, #965009 100%);
   text-shadow: 0 2px 0 var(--ink);
-  box-shadow: inset 0 2px 0 rgba(255, 240, 195, 0.45), 0 4px 0 var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 240, 195, 0.5), 0 4px 0 var(--ink);
 }
 
 .btn-confirm-ok.danger {
   border-color: #4a0e0a;
-  background: linear-gradient(180deg, #e34a3d 0%, #b8251c 62%, #8c1610 100%);
+  background: linear-gradient(180deg, #eb4c40 0%, #b8251c 62%, #8c1610 100%);
   text-shadow: 0 2px 0 #4a0e0a;
-  box-shadow: inset 0 2px 0 rgba(255, 210, 200, 0.38), 0 4px 0 #4a0e0a;
+  box-shadow: inset 0 2px 0 rgba(255, 215, 205, 0.4), 0 4px 0 #4a0e0a;
 }
 
 .btn-confirm-cancel:hover,
@@ -1779,17 +1904,40 @@ html, body {
 }
 
 @media (max-height: 460px) and (orientation: landscape) {
-  .confirm-card {
-    padding: 12px 16px 14px;
+  .confirm-dialog {
+    max-width: 380px;
+    margin-top: 16px;
+  }
+  .confirm-medallion {
+    width: 44px;
+    height: 44px;
+    top: -22px;
+  }
+  .confirm-medallion .g-ico {
+    width: 22px;
+    height: 22px;
+  }
+  .confirm-ribbon {
+    padding: 25px 38px 9px;
+  }
+  .confirm-title {
+    font-size: 16.5px;
+  }
+  .confirm-body {
+    padding: 11px 16px 14px;
+  }
+  .confirm-badge {
+    margin-bottom: 8px;
+    padding: 4px 10px;
+    font-size: 11.5px;
   }
   .confirm-message {
-    margin: 2px 0 12px;
-    padding: 9px 11px;
+    margin-bottom: 12px;
     font-size: 13px;
   }
   .btn-confirm-cancel,
   .btn-confirm-ok {
-    padding: 8px 12px;
+    padding: 9px 12px;
     font-size: 13px;
   }
 }

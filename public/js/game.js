@@ -78,6 +78,9 @@
   const slotModalBody = document.getElementById('slot-modal-body');
 
   const confirmModal = document.getElementById('confirm-modal');
+  const confirmDialog = document.getElementById('confirm-dialog');
+  const confirmMedallion = document.getElementById('confirm-medallion');
+  const confirmBadge = document.getElementById('confirm-badge');
   const confirmBackdrop = document.getElementById('confirm-backdrop');
   const confirmTitle = document.getElementById('confirm-title');
   const confirmMessage = document.getElementById('confirm-message');
@@ -86,13 +89,33 @@
   const btnConfirmOk = document.getElementById('btn-confirm-ok');
   let pendingConfirmAction = null;
 
-  function openConfirmModal({ iconKey = 'shield', title = 'Подтверждение', message = '', confirmText = 'Да', cancelText = 'Отмена', danger = false, onConfirm = null }) {
+  function openConfirmModal({
+    iconKey = 'shield',
+    title = 'Подтверждение',
+    badgeHtml = '',
+    badgeClass = '',
+    message = '',
+    confirmText = 'Да',
+    cancelText = 'Отмена',
+    danger = false,
+    onConfirm = null,
+  }) {
     if (!confirmModal) {
       if (onConfirm) onConfirm();
       return;
     }
     pendingConfirmAction = onConfirm;
-    confirmTitle.innerHTML = `<span>${ico(iconKey)}</span> ${title}`;
+    if (confirmDialog) confirmDialog.classList.toggle('is-danger', !!danger);
+    if (confirmMedallion) confirmMedallion.innerHTML = ico(iconKey);
+    confirmTitle.textContent = title;
+    if (confirmBadge) {
+      if (badgeHtml) {
+        confirmBadge.innerHTML = badgeHtml;
+        confirmBadge.className = 'confirm-badge' + (badgeClass ? ` ${badgeClass}` : '');
+      } else {
+        confirmBadge.className = 'confirm-badge hidden';
+      }
+    }
     confirmMessage.textContent = message;
     btnConfirmCancel.textContent = cancelText;
     btnConfirmOk.textContent = confirmText;
@@ -2069,9 +2092,13 @@
         openConfirmModal({
           iconKey: 'pause',
           title: 'Остановить волны?',
+          badgeHtml: hasBossAlive
+            ? `${ico('skull')} БОСС НА ПОЛЕ • Волна ${state.wave}`
+            : `${ico('flag')} Волна ${state.wave} • ${Math.min(waveKills, waveGoal)} / ${waveGoal}`,
+          badgeClass: hasBossAlive ? 'badge-boss' : '',
           message: hasBossAlive
-            ? `Сейчас идёт бой с БОССОМ на волне ${state.wave}! Если остановить волны, Босс уйдёт и при запуске придётся бить его заново (счётчик ${Math.min(waveKills, waveGoal)}/${waveGoal} сохранится).`
-            : `Волна ${state.wave} (${Math.min(waveKills, waveGoal)}/${waveGoal}). Зомби на дорожке уйдут, чтобы отряд отдохнул — прогресс убитых в волне сохранится!`,
+            ? 'Сейчас идёт бой с Боссом! Если остановить волны, Босс уйдёт и при запуске придётся бить его заново, но счётчик убитых сохранится.'
+            : 'Зомби уйдут со двора, чтобы отряд спокойно отдохнул. Прогресс убитых в текущей волне сохранится!',
           cancelText: 'Остаться в бою',
           confirmText: 'Остановить',
           danger: false,
@@ -5607,7 +5634,9 @@
     openConfirmModal({
       iconKey: 'exit',
       title: 'Выйти из аккаунта?',
-      message: 'Твой прогресс, монеты и отряд надёжно сохранены в облаке. Чтобы вернуться, придётся снова ввести логин и пароль.',
+      badgeHtml: `${ico('shield')} Прогресс сохранён в облаке`,
+      badgeClass: 'badge-safe',
+      message: 'Монеты, волна и весь отряд бабок надёжно сохранены. Чтобы вернуться в игру, нужно будет снова ввести логин и пароль.',
       cancelText: 'Остаться',
       confirmText: 'Выйти',
       danger: true,
