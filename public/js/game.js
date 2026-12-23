@@ -77,6 +77,45 @@
   const slotModalTitle = document.getElementById('slot-modal-title');
   const slotModalBody = document.getElementById('slot-modal-body');
 
+  const confirmModal = document.getElementById('confirm-modal');
+  const confirmBackdrop = document.getElementById('confirm-backdrop');
+  const confirmTitle = document.getElementById('confirm-title');
+  const confirmMessage = document.getElementById('confirm-message');
+  const btnCloseConfirm = document.getElementById('btn-close-confirm');
+  const btnConfirmCancel = document.getElementById('btn-confirm-cancel');
+  const btnConfirmOk = document.getElementById('btn-confirm-ok');
+  let pendingConfirmAction = null;
+
+  function openConfirmModal({ iconKey = 'shield', title = 'Подтверждение', message = '', confirmText = 'Да', cancelText = 'Отмена', danger = false, onConfirm = null }) {
+    if (!confirmModal) {
+      if (onConfirm) onConfirm();
+      return;
+    }
+    pendingConfirmAction = onConfirm;
+    confirmTitle.innerHTML = `<span>${ico(iconKey)}</span> ${title}`;
+    confirmMessage.textContent = message;
+    btnConfirmCancel.textContent = cancelText;
+    btnConfirmOk.textContent = confirmText;
+    btnConfirmOk.classList.toggle('danger', !!danger);
+    confirmModal.classList.remove('hidden');
+  }
+
+  function closeConfirmModal() {
+    pendingConfirmAction = null;
+    if (confirmModal) confirmModal.classList.add('hidden');
+  }
+
+  if (btnCloseConfirm) btnCloseConfirm.addEventListener('click', closeConfirmModal);
+  if (btnConfirmCancel) btnConfirmCancel.addEventListener('click', closeConfirmModal);
+  if (confirmBackdrop) confirmBackdrop.addEventListener('click', closeConfirmModal);
+  if (btnConfirmOk) {
+    btnConfirmOk.addEventListener('click', () => {
+      const action = pendingConfirmAction;
+      closeConfirmModal();
+      if (action) action();
+    });
+  }
+
   const gameoverModal = document.getElementById('gameover-modal');
   const goWave = document.getElementById('go-wave');
   const goCoins = document.getElementById('go-coins');
@@ -2025,7 +2064,19 @@
       if (wavesStopped) {
         resumeWaves();
       } else {
-        stopWaves();
+        const waveGoal = getZombiesPerWave(state.wave);
+        const hasBossAlive = zombies.some((z) => z.isBoss);
+        openConfirmModal({
+          iconKey: 'pause',
+          title: 'Остановить волны?',
+          message: hasBossAlive
+            ? `Сейчас идёт бой с БОССОМ на волне ${state.wave}! Если остановить волны, Босс уйдёт и при запуске придётся бить его заново (счётчик ${Math.min(waveKills, waveGoal)}/${waveGoal} сохранится).`
+            : `Волна ${state.wave} (${Math.min(waveKills, waveGoal)}/${waveGoal}). Зомби на дорожке уйдут, чтобы отряд отдохнул — прогресс убитых в волне сохранится!`,
+          cancelText: 'Остаться в бою',
+          confirmText: 'Остановить',
+          danger: false,
+          onConfirm: stopWaves,
+        });
       }
     });
   }
@@ -3164,6 +3215,7 @@
     const isModalOpen =
       !shopModal.classList.contains('hidden') ||
       (slotModal && !slotModal.classList.contains('hidden')) ||
+      (confirmModal && !confirmModal.classList.contains('hidden')) ||
       (rotateOverlay && !rotateOverlay.classList.contains('hidden'));
     if (isGameOver || isModalOpen) return;
 
@@ -5522,11 +5574,12 @@
   btnCloseShop.addEventListener('click', closeShop);
   shopBackdrop.addEventListener('click', closeShop);
 
-  btnLogout.addEventListener('click', async () => {
+  async function performLogout() {
     await flushSave(false);
     stopBgm();
     stopAllBattleVoices();
     stopHeroDialogue();
+    closeConfirmModal();
     gameRunning = false;
     isGameOver = false;
     if (rafId) cancelAnimationFrame(rafId);
@@ -5548,6 +5601,18 @@
     authScreen.classList.remove('hidden');
     authPassword.value = '';
     showAuthError('');
+  }
+
+  btnLogout.addEventListener('click', () => {
+    openConfirmModal({
+      iconKey: 'exit',
+      title: 'Выйти из аккаунта?',
+      message: 'Твой прогресс, монеты и отряд надёжно сохранены в облаке. Чтобы вернуться, придётся снова ввести логин и пароль.',
+      cancelText: 'Остаться',
+      confirmText: 'Выйти',
+      danger: true,
+      onConfirm: performLogout,
+    });
   });
 
   // ===== Запуск игры после входа =====
