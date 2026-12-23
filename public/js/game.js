@@ -86,15 +86,57 @@
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
 
-  // ===== Звуки (3 режима + единый голосовой канал «по кругу» с паузой 4.5с + анти-спам SFX!) =====
-  let soundMode = 'all'; // 'all' (всё) | 'sfx' (только эффекты без голосов) | 'mute' (выкл)
+  // ===== Звуки (3 режима + фоновый саундтрек дачи в стиле PvZ + голосовой канал по кругу + сочные Foley SFX!) =====
+  let soundMode = 'all'; // 'all' (всё) | 'sfx' (музыка + эффекты без голосов) | 'mute' (выкл)
   let audioCtx = null;
+  let sfxCompressor = null;
 
   function isSfxEnabled() {
     return soundMode !== 'mute';
   }
   function isVoicesEnabled() {
     return soundMode === 'all';
+  }
+
+  // Фоновая музыка (уютный советско-дачный PvZ-саундтрек с автоприглушением во время голосов!)
+  const BGM_BASE_VOL = 0.28;
+  const BGM_DUCK_VOL = 0.11;
+  const bgmAudio = new Audio('/assets/bgm-dacha-pvz.mp3');
+  bgmAudio.loop = true;
+  bgmAudio.volume = BGM_BASE_VOL;
+  bgmAudio.preload = 'auto';
+  let bgmTargetVol = BGM_BASE_VOL;
+
+  function ensureBgmPlaying() {
+    if (!gameRunning || !isSfxEnabled()) return;
+    if (bgmAudio.paused) {
+      bgmAudio.volume = bgmTargetVol;
+      bgmAudio.play().catch(() => {});
+    }
+  }
+
+  function stopBgm() {
+    try {
+      bgmAudio.pause();
+    } catch {
+      // ignore
+    }
+  }
+
+  function updateBgmVolume(dt) {
+    if (!gameRunning || !isSfxEnabled()) {
+      if (!bgmAudio.paused) stopBgm();
+      return;
+    }
+    const dialogPlaying = [tatyanaDialogAudio, patriotkaDialogAudio, sovaDialogAudio, antibidenDialogAudio].some(
+      (a) => !a.paused && !a.ended
+    );
+    const anyVoice = isAnyBattleVoicePlaying() || dialogPlaying;
+    bgmTargetVol = anyVoice ? BGM_DUCK_VOL : BGM_BASE_VOL;
+    if (!bgmAudio.paused) {
+      const diff = bgmTargetVol - bgmAudio.volume;
+      bgmAudio.volume = Math.max(0, Math.min(1, bgmAudio.volume + diff * Math.min(1, dt * 6)));
+    }
   }
 
   // Разные боевые озвучки главной бабки во время атаки
@@ -294,7 +336,17 @@
     if (!isSfxEnabled()) return null;
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (AC) {
+        audioCtx = new AC();
+        // Мастер-компрессор для всех SFX: звуки атак звучат громко, сочно и плотно без хрипа!
+        sfxCompressor = audioCtx.createDynamicsCompressor();
+        sfxCompressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
+        sfxCompressor.knee.setValueAtTime(18, audioCtx.currentTime);
+        sfxCompressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+        sfxCompressor.attack.setValueAtTime(0.004, audioCtx.currentTime);
+        sfxCompressor.release.setValueAtTime(0.14, audioCtx.currentTime);
+        sfxCompressor.connect(audioCtx.destination);
+      }
     }
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
@@ -302,68 +354,81 @@
     return audioCtx;
   }
 
-  function playTone(freq, endFreq, duration, type = 'triangle', volume = 0.06) {
+  function getSfxOut(ac) {
+    return sfxCompressor || ac.destination;
+  }
+
+  function playTone(freq, endFreq, duration, type = 'triangle', volume = 0.14, delay = 0) {
     const ac = ensureAudio();
     if (!ac) return;
     try {
+      const t0 = ac.currentTime + delay;
       const osc = ac.createOscillator();
       const gain = ac.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(freq, ac.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), ac.currentTime + duration);
+      osc.frequency.setValueAtTime(freq, t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + duration);
 
-      gain.gain.setValueAtTime(volume, ac.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + Math.min(0.012, duration * 0.2));
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
 
       osc.connect(gain);
-      gain.connect(ac.destination);
-      osc.start();
-      osc.stop(ac.currentTime + duration);
+      gain.connect(getSfxOut(ac));
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.01);
     } catch {
       // ignore audio errors
     }
   }
 
   function sfxShoot() {
-    if (!allowSfx('shoot', 85)) return;
-    playTone(540, 260, 0.055, 'sine', 0.032);
+    if (!allowSfx('shoot', 75)) return;
+    // Чёткий звонкий свист-бросок спицы «фьють!»
+    playTone(620, 290, 0.07, 'triangle', 0.12);
+    playFilteredNoise(2400, 1100, 0.055, 'bandpass', 1.8, 0.16, 0);
   }
   function sfxHit() {
-    if (!allowSfx('hit', 80)) return;
-    playTone(190, 95, 0.045, 'square', 0.024);
+    if (!allowSfx('hit', 75)) return;
+    // Сочный плотный «шлёп-тук» попадания
+    playTone(210, 88, 0.06, 'triangle', 0.13);
+    playFilteredNoise(1600, 700, 0.045, 'bandpass', 1.6, 0.14, 0);
   }
   function sfxZombieDie() {
-    if (!allowSfx('die', 110)) return;
-    playTone(220, 70, 0.14, 'sawtooth', 0.038);
+    if (!allowSfx('die', 100)) return;
+    playTone(260, 68, 0.17, 'sawtooth', 0.13);
+    playFilteredNoise(900, 260, 0.14, 'lowpass', 1.0, 0.16, 0);
   }
   function sfxCoin() {
-    if (!allowSfx('coin', 75)) return;
-    playTone(880, 1320, 0.08, 'sine', 0.036);
+    if (!allowSfx('coin', 70)) return;
+    playTone(940, 1420, 0.09, 'sine', 0.14);
+    playTone(1420, 1880, 0.08, 'sine', 0.09, 0.04);
   }
   function sfxGrannyHurt() {
-    if (!allowSfx('hurt', 160)) return;
-    playTone(140, 55, 0.13, 'sawtooth', 0.06);
+    if (!allowSfx('hurt', 150)) return;
+    playTone(155, 52, 0.16, 'sawtooth', 0.18);
   }
   function sfxGameOver() {
     if (!isSfxEnabled()) return;
-    playTone(260, 75, 0.55, 'sawtooth', 0.075);
+    playTone(260, 72, 0.6, 'sawtooth', 0.22);
   }
   function sfxBuy() {
     if (!isSfxEnabled()) return;
-    playTone(620, 940, 0.08, 'triangle', 0.06);
-    setTimeout(() => playTone(940, 1260, 0.1, 'sine', 0.05), 75);
+    playTone(620, 940, 0.09, 'triangle', 0.16);
+    playTone(940, 1320, 0.12, 'sine', 0.15, 0.075);
   }
   function sfxSteal() {
-    if (!allowSfx('steal', 180)) return;
-    playTone(520, 210, 0.13, 'sawtooth', 0.05);
-    setTimeout(() => playTone(360, 150, 0.11, 'square', 0.04), 80);
+    if (!allowSfx('steal', 170)) return;
+    playTone(540, 210, 0.14, 'sawtooth', 0.15);
+    playTone(380, 150, 0.13, 'square', 0.12, 0.08);
   }
   function sfxEnemyThrow() {
-    if (!allowSfx('throw', 150)) return;
-    playTone(460, 740, 0.1, 'sine', 0.042);
+    if (!allowSfx('throw', 140)) return;
+    playTone(460, 780, 0.12, 'sine', 0.13);
   }
-  // ===== Сочные живые Foley-звуки атак всех бабок (шорох долларов, «фыыышшш» ветер, шипение кофе, крылья совы!) =====
-  function playFilteredNoise(freqStart, freqEnd, duration, filterType = 'bandpass', Q = 2.0, volume = 0.08, delay = 0) {
+
+  // ===== Сочные ГРОМКИЕ Foley-звуки атак всех бабок (шорох долларов, «фыыышшш» ветер, шипение/треск кофе, крылья совы!) =====
+  function playFilteredNoise(freqStart, freqEnd, duration, filterType = 'bandpass', Q = 1.6, volume = 0.35, delay = 0) {
     const ac = ensureAudio();
     if (!ac) return;
     try {
@@ -377,11 +442,11 @@
       if (filterType === 'bandpass') flt.Q.value = Q;
       const gain = ac.createGain();
       gain.gain.setValueAtTime(0.001, t0);
-      gain.gain.linearRampToValueAtTime(volume, t0 + Math.min(0.04, duration * 0.22));
+      gain.gain.linearRampToValueAtTime(volume, t0 + Math.min(0.035, duration * 0.22));
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
       src.connect(flt);
       flt.connect(gain);
-      gain.connect(ac.destination);
+      gain.connect(getSfxOut(ac));
       src.start(t0);
       src.stop(t0 + duration + 0.02);
     } catch {
@@ -390,74 +455,79 @@
   }
 
   function sfxOwlSwoop() {
-    if (!allowSfx('owl', 160)) return;
-    // Мягкие взмахи крыльев совы «фввух-фввух» + лёгкий свист пикирования
-    playFilteredNoise(420, 170, 0.18, 'lowpass', 1.2, 0.085, 0);
-    playFilteredNoise(480, 190, 0.16, 'lowpass', 1.2, 0.07, 0.16);
-    playTone(620, 340, 0.15, 'triangle', 0.032);
+    if (!allowSfx('owl', 150)) return;
+    // Отчётливые воздушные взмахи крыльев совы «фвввух-фвввух!» + свист пикирования
+    playFilteredNoise(540, 190, 0.20, 'lowpass', 1.0, 0.42, 0);
+    playFilteredNoise(620, 210, 0.18, 'lowpass', 1.0, 0.38, 0.17);
+    playTone(680, 340, 0.18, 'triangle', 0.14);
   }
 
   function sfxOwlGrab(isBoss = false) {
-    if (!allowSfx('owlgrab', 120)) return;
+    if (!allowSfx('owlgrab', 110)) return;
     if (isBoss) {
-      // Резкий удар когтей по боссу + треск
-      playFilteredNoise(2400, 750, 0.16, 'bandpass', 2.2, 0.11, 0);
-      playTone(210, 85, 0.14, 'sawtooth', 0.06);
+      // Мощный удар когтей по боссу + треск
+      playFilteredNoise(2600, 680, 0.20, 'bandpass', 1.6, 0.45, 0);
+      playTone(240, 78, 0.18, 'sawtooth', 0.22);
     } else {
-      // Хват когтями «швик!» + весёлый подъём вверх!
-      playFilteredNoise(1800, 900, 0.11, 'bandpass', 2.5, 0.075, 0);
-      playTone(340, 820, 0.22, 'sine', 0.045);
+      // Хват когтями «швик!» + весёлый подъём врага в небо!
+      playFilteredNoise(2100, 850, 0.13, 'bandpass', 1.8, 0.36, 0);
+      playTone(340, 920, 0.26, 'sine', 0.18);
     }
   }
 
   function sfxDollarBurn() {
-    if (!allowSfx('dburn', 180)) return;
-    // Хруст/шорох сминаемого доллара + вспышка огня и треск бумаги!
-    playFilteredNoise(2800, 1400, 0.12, 'bandpass', 2.8, 0.075, 0);
-    playFilteredNoise(3200, 1100, 0.14, 'bandpass', 2.4, 0.07, 0.11);
-    playFilteredNoise(1400, 420, 0.28, 'bandpass', 1.5, 0.09, 0.22);
-    playTone(240, 420, 0.18, 'triangle', 0.035);
+    if (!allowSfx('dburn', 160)) return;
+    // Отчётливый хруст/шорох сминаемого доллара + вспышка пламени и треск бумаги!
+    playFilteredNoise(2900, 1300, 0.14, 'bandpass', 1.6, 0.42, 0);
+    playFilteredNoise(3400, 1100, 0.15, 'bandpass', 1.5, 0.40, 0.12);
+    playFilteredNoise(1500, 380, 0.32, 'bandpass', 1.2, 0.46, 0.24);
+    // Огненный треск угольков
+    playFilteredNoise(4600, 2200, 0.04, 'highpass', 1.0, 0.28, 0.28);
+    playFilteredNoise(5000, 2500, 0.04, 'highpass', 1.0, 0.26, 0.38);
+    playTone(220, 440, 0.22, 'triangle', 0.14, 0.12);
   }
 
   function sfxDollarWhoosh() {
-    if (!allowSfx('dwhoosh', 200)) return;
-    // Сочный вихрь-ветер «фыыыыышшшш» + шорох разлетающихся купюр!
-    playFilteredNoise(340, 1550, 0.34, 'bandpass', 2.6, 0.11, 0);
-    playFilteredNoise(1500, 460, 0.38, 'bandpass', 2.2, 0.095, 0.28);
-    // Шорох пачки долларов
-    playFilteredNoise(3400, 1900, 0.11, 'highpass', 1.0, 0.04, 0.08);
-    playFilteredNoise(3100, 1700, 0.11, 'highpass', 1.0, 0.04, 0.22);
-    playFilteredNoise(2900, 1500, 0.12, 'highpass', 1.0, 0.038, 0.36);
+    if (!allowSfx('dwhoosh', 180)) return;
+    // Мощный вихрь-ветер «фффыыыыышшшш!» + слышимый шорох разлетающейся пачки долларов!
+    playFilteredNoise(320, 1750, 0.38, 'bandpass', 1.8, 0.52, 0);
+    playFilteredNoise(1650, 420, 0.42, 'bandpass', 1.6, 0.48, 0.28);
+    // Характерный бумажный шорох пачки купюр
+    playFilteredNoise(3600, 1800, 0.13, 'bandpass', 1.4, 0.34, 0.06);
+    playFilteredNoise(3200, 1600, 0.13, 'bandpass', 1.4, 0.34, 0.20);
+    playFilteredNoise(3000, 1400, 0.14, 'bandpass', 1.4, 0.32, 0.34);
   }
 
   function sfxDollarHit() {
-    if (!allowSfx('dhit', 95)) return;
-    // Хлопок бумажной купюры + короткий огненный треск «чшш!»
-    playFilteredNoise(2600, 950, 0.09, 'bandpass', 2.6, 0.06, 0);
-    playTone(320, 150, 0.05, 'triangle', 0.024);
+    if (!allowSfx('dhit', 90)) return;
+    // Чёткий хлопок купюры + короткий огненный треск «шлёп-чшш!»
+    playFilteredNoise(2700, 900, 0.11, 'bandpass', 1.6, 0.34, 0);
+    playFilteredNoise(4500, 2200, 0.04, 'highpass', 1.0, 0.22, 0.03);
+    playTone(310, 140, 0.06, 'triangle', 0.11);
   }
 
   function sfxCoffeeThrow() {
-    if (!allowSfx('cthrow', 140)) return;
-    // Булькающий всплеск горячего кофе из кружки
-    playTone(310, 640, 0.09, 'sine', 0.038);
-    playFilteredNoise(1200, 2200, 0.09, 'bandpass', 3.0, 0.04, 0.02);
+    if (!allowSfx('cthrow', 130)) return;
+    // Сочный булькающий бросок горячего кофе
+    playTone(300, 680, 0.11, 'sine', 0.16);
+    playFilteredNoise(1400, 2400, 0.11, 'bandpass', 2.0, 0.22, 0.02);
   }
 
   function sfxCoffeeSplash() {
-    if (!allowSfx('csplash', 110)) return;
-    // Шипение и лёгкий треск кипящего кофе при попадании по зомби «пшшш-треск!»
-    playFilteredNoise(2800, 950, 0.18, 'bandpass', 1.8, 0.08, 0);
-    playFilteredNoise(4200, 2200, 0.06, 'highpass', 1.0, 0.045, 0.03);
-    playFilteredNoise(3800, 1800, 0.05, 'highpass', 1.0, 0.035, 0.09);
-    playTone(260, 130, 0.07, 'sine', 0.026);
+    if (!allowSfx('csplash', 100)) return;
+    // Отчётливое шипение и треск кипящего кофе на зомби «пшшш-тррск!»
+    playFilteredNoise(2900, 950, 0.22, 'bandpass', 1.3, 0.42, 0);
+    playFilteredNoise(4800, 2400, 0.05, 'highpass', 1.0, 0.28, 0.02);
+    playFilteredNoise(4200, 2000, 0.05, 'highpass', 1.0, 0.26, 0.08);
+    playFilteredNoise(5200, 2600, 0.04, 'highpass', 1.0, 0.22, 0.14);
+    playTone(250, 115, 0.09, 'triangle', 0.13);
   }
 
   function sfxCoffeeBuff() {
-    if (!allowSfx('cbuff', 200)) return;
-    // Бодрый звон кружки + тёплый аккорд бодрости
-    playTone(580, 920, 0.13, 'triangle', 0.048);
-    setTimeout(() => playTone(880, 1320, 0.16, 'sine', 0.04), 80);
+    if (!allowSfx('cbuff', 180)) return;
+    // Звонкий «дзынь!» кружки + тёплый аккорд бодрости
+    playTone(620, 980, 0.15, 'triangle', 0.18);
+    playTone(940, 1400, 0.18, 'sine', 0.16, 0.07);
   }
   let noiseBuffer = null;
   function getNoiseBuffer(ac) {
@@ -473,78 +543,50 @@
   }
 
   function sfxRocketFall() {
-    if (!allowSfx('rfall', 180)) return;
+    if (!allowSfx('rfall', 170)) return;
     const ac = ensureAudio();
     if (!ac) return;
     try {
       const now = ac.currentTime;
-      // Свист падающей с неба ракеты (сбалансированная громкость без перегруза)
       const osc = ac.createOscillator();
       const gain = ac.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(1020, now);
+      osc.frequency.setValueAtTime(1060, now);
       osc.frequency.exponentialRampToValueAtTime(240, now + 0.55);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.055, now + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.015, now + 0.55);
       osc.connect(gain);
-      gain.connect(ac.destination);
+      gain.connect(getSfxOut(ac));
       osc.start(now);
       osc.stop(now + 0.57);
 
-      const src = ac.createBufferSource();
-      src.buffer = getNoiseBuffer(ac);
-      const bp = ac.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1350, now);
-      bp.frequency.exponentialRampToValueAtTime(420, now + 0.52);
-      bp.Q.value = 3;
-      const ng = ac.createGain();
-      ng.gain.setValueAtTime(0.025, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
-      src.connect(bp);
-      bp.connect(ng);
-      ng.connect(ac.destination);
-      src.start(now);
-      src.stop(now + 0.54);
+      playFilteredNoise(1500, 420, 0.52, 'bandpass', 2.0, 0.22, 0);
     } catch {
       // ignore
     }
   }
 
   function sfxExplosion() {
-    if (!allowSfx('boom', 130)) return;
+    if (!allowSfx('boom', 120)) return;
     const ac = ensureAudio();
     if (!ac) return;
     try {
       const now = ac.currentTime;
-      // Сочный, но мягкий басовый удар взрыва (без треска при залпе из 4 ракет!)
+      // Сочный басовый взрыв через компрессор — мощный и чистый!
       const sub = ac.createOscillator();
       const subGain = ac.createGain();
       sub.type = 'triangle';
-      sub.frequency.setValueAtTime(135, now);
-      sub.frequency.exponentialRampToValueAtTime(30, now + 0.38);
-      subGain.gain.setValueAtTime(0.15, now);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      sub.frequency.setValueAtTime(145, now);
+      sub.frequency.exponentialRampToValueAtTime(30, now + 0.42);
+      subGain.gain.setValueAtTime(0.32, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
       sub.connect(subGain);
-      subGain.connect(ac.destination);
+      subGain.connect(getSfxOut(ac));
       sub.start(now);
-      sub.stop(now + 0.42);
+      sub.stop(now + 0.46);
 
-      const noise = ac.createBufferSource();
-      noise.buffer = getNoiseBuffer(ac);
-      const lp = ac.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(980, now);
-      lp.frequency.exponentialRampToValueAtTime(95, now + 0.46);
-      const nGain = ac.createGain();
-      nGain.gain.setValueAtTime(0.14, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
-      noise.connect(lp);
-      lp.connect(nGain);
-      nGain.connect(ac.destination);
-      noise.start(now);
-      noise.stop(now + 0.5);
+      playFilteredNoise(1150, 95, 0.48, 'lowpass', 1.0, 0.36, 0);
     } catch {
       // ignore
     }
@@ -5314,6 +5356,7 @@
     const dt = Math.min(0.05, (timestamp - lastFrameTime) / 1000 || 0.016);
     lastFrameTime = timestamp;
 
+    updateBgmVolume(dt);
     update(dt);
     render();
     rafId = requestAnimationFrame(loop);
@@ -5380,6 +5423,7 @@
       e.preventDefault();
       return;
     }
+    ensureBgmPlaying();
 
     const isTouch = e.pointerType === 'touch';
     const rect = canvas.getBoundingClientRect();
@@ -5431,13 +5475,16 @@
     }
     if (soundMode === 'mute') {
       stopHeroDialogue();
+      stopBgm();
+    } else {
+      ensureBgmPlaying();
     }
     updateSoundButtonUI();
     const label =
       soundMode === 'all'
-        ? 'Звук: голоса + эффекты'
+        ? 'Звук: музыка + голоса + эффекты'
         : soundMode === 'sfx'
-          ? 'Звук: только эффекты (без голосов)'
+          ? 'Звук: музыка + эффекты (без голосов)'
           : 'Звук: выключен';
     floatingTexts.push({
       x: viewW * 0.5,
@@ -5477,6 +5524,9 @@
 
   btnLogout.addEventListener('click', async () => {
     await flushSave(false);
+    stopBgm();
+    stopAllBattleVoices();
+    stopHeroDialogue();
     gameRunning = false;
     isGameOver = false;
     if (rafId) cancelAnimationFrame(rafId);
@@ -5574,6 +5624,7 @@
     updateHUD();
 
     gameRunning = true;
+    ensureBgmPlaying();
     portraitDismissed = false;
     updateRotateOverlay();
     lastFrameTime = performance.now();
