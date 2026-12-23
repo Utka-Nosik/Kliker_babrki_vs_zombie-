@@ -740,6 +740,42 @@
     }
   }
 
+  function sfxDeputySummon() {
+    if (!allowSfx('deputy', 260)) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      // Яркая двухтоновая депутатская мигалка-сирена «ВИУ-ВИУ!» + щелчок мегафона
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sawtooth';
+      const filt = ac.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(1250, now);
+      filt.Q.setValueAtTime(2.2, now);
+
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.linearRampToValueAtTime(980, now + 0.14);
+      osc.frequency.linearRampToValueAtTime(620, now + 0.28);
+      osc.frequency.linearRampToValueAtTime(1020, now + 0.42);
+      osc.frequency.linearRampToValueAtTime(660, now + 0.56);
+
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.24, now + 0.03);
+      g.gain.setValueAtTime(0.22, now + 0.46);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+      osc.connect(filt);
+      filt.connect(g);
+      g.connect(getSfxOut(ac));
+      osc.start(now);
+      osc.stop(now + 0.6);
+    } catch {
+      // ignore
+    }
+  }
+
   // ===== Состояние авторизации =====
   let authMode = 'login';
   let currentUser = null;
@@ -3061,16 +3097,32 @@
       weight: 22,
       badgeColor: '#f472b6',
     },
+    {
+      type: 'deputy',
+      name: 'Депутат',
+      hpMult: 1.48,
+      speedMult: 0.86,
+      rewardMult: 1.95,
+      dmgMult: 1.05,
+      scaleMult: 1.08,
+      aspectRatio: 0.67,
+      knockbackResist: 0.24,
+      isRanged: false,
+      minWave: 3,
+      weight: 20,
+      badgeColor: '#60a5fa',
+    },
   ];
 
   function pickZombieType() {
-    const total = ZOMBIE_TYPES.reduce((s, t) => s + t.weight, 0);
+    const eligible = ZOMBIE_TYPES.filter((t) => !t.minWave || state.wave >= t.minWave);
+    const total = eligible.reduce((s, t) => s + t.weight, 0);
     let r = Math.random() * total;
-    for (const zt of ZOMBIE_TYPES) {
+    for (const zt of eligible) {
       r -= zt.weight;
       if (r <= 0) return zt;
     }
-    return ZOMBIE_TYPES[0];
+    return eligible[0] || ZOMBIE_TYPES[0];
   }
 
   let waveKills = 0;
@@ -3185,6 +3237,11 @@
       walkPhase: Math.random() * Math.PI * 2,
       prevSinWalk: 0,
       walkBlend: 1.0,
+      guardsSummoned: false, // для Депутата: призыв 3 охранников при <= 45% HP!
+      summonPoseTimer: 0,
+      spawnPop: 0,           // анимация выпрыгивания из-под земли (как у танцоров Диско-Зомби в PvZ!)
+      isSummoned: false,
+      ownerDeputyId: null,
     });
 
     if (isBoss) {
@@ -3201,21 +3258,140 @@
     }
   }
 
+  // Особая сила Депутата (аналог Диско-Зомби из Plants vs. Zombies!):
+  // когда HP <= 45%, врубает мигалку и призывает 3 Зомби-Охранников рядом с собой!
+  function summonDeputyGuards(deputy) {
+    if (!deputy || deputy.guardsSummoned) return;
+    deputy.guardsSummoned = true;
+    deputy.summonPoseTimer = 0.75;
+    // Депутат хитро отступает чуть назад, прячась за спинами своей охраны!
+    deputy.x = Math.min(viewW - 42, deputy.x + 28);
+
+    sfxDeputySummon();
+    screenShake = Math.min(10, screenShake + 4.5);
+
+    floatingTexts.push({
+      x: deputy.x,
+      y: deputy.y - (deputy.height || 100) * 0.62,
+      text: 'ОХРАНА! КО МНЕ!',
+      color: '#60a5fa',
+      size: 20,
+      vy: -42,
+      life: 1.45,
+      maxLife: 1.45,
+    });
+
+    const minFeetY = pathBounds.topY + 12;
+    const maxFeetY = Math.max(minFeetY + 14, pathBounds.bottomY - 6);
+    const depFeetY = deputy.y + (deputy.height || 100) * 0.44;
+    const minGuardX = granny.x + granny.width * 0.72;
+
+    // 3 охранника вокруг Депутата: один прямо спереди (закрывает грудью!) и двое по флангам!
+    const offsets = [
+      { dx: -64, dy: 0 },
+      { dx: -26, dy: -46 },
+      { dx: -26, dy: 46 },
+    ];
+
+    const guardHp = Math.max(12, Math.round(calcZombieMaxHp() * (deputy.isBoss ? 0.72 : 0.52)));
+    const guardDmg = Math.max(5, Math.round(calcZombieAttackDamage() * 0.78));
+    const guardReward = Math.max(4, Math.round(calcZombieCoinReward() * 0.48));
+    const baseSpeed = 48 + Math.min(32, (state.wave - 1) * 1.6);
+
+    offsets.forEach((off, idx) => {
+      const gFeetY = Math.max(minFeetY, Math.min(maxFeetY, depFeetY + off.dy));
+      const depthRatio = Math.max(
+        0,
+        Math.min(1, (gFeetY - pathBounds.topY) / Math.max(1, pathBounds.bottomY - pathBounds.topY))
+      );
+      const persp = 0.86 + depthRatio * 0.18;
+      const height = Math.round(granny.height * 0.90 * persp);
+      const width = Math.round(height * 0.64);
+      const gx = Math.max(minGuardX, Math.min(viewW - 32, deputy.x + off.dx));
+      const gy = gFeetY - height * 0.44;
+
+      zombies.push({
+        id: nextZombieId++,
+        type: 'guard',
+        isBoss: false,
+        isSummoned: true,
+        ownerDeputyId: deputy.id,
+        name: 'Охранник',
+        badgeColor: '#94a3b8',
+        scaleMult: 0.96,
+        aspectRatio: 0.64,
+        knockbackResist: 0.12,
+        isRanged: false,
+        rangedStopRatio: 0.55,
+        x: gx,
+        y: gy,
+        width,
+        height,
+        size: width,
+        hp: guardHp,
+        maxHp: guardHp,
+        reward: guardReward,
+        damage: guardDmg,
+        speed: baseSpeed * (1.04 + idx * 0.02),
+        attackCooldown: 0.55,
+        healCooldown: 99,
+        healFlash: 0,
+        stolenCoins: 0,
+        slowTimer: 0,
+        burnTimer: 0,
+        burnTickTimer: 0,
+        burnDps: 0,
+        lunge: 0,
+        isAttacking: false,
+        hitFlash: 0,
+        shake: 0,
+        bobOffset: Math.random() * Math.PI * 2,
+        walkPhase: Math.random() * Math.PI * 2,
+        prevSinWalk: 0,
+        walkBlend: 1.0,
+        guardsSummoned: true,
+        summonPoseTimer: 0,
+        spawnPop: 0.48, // эффектно выпрыгивает из-под земли в облаке пыли!
+      });
+
+      // Облако земли и сине-красные вспышки мигалки при появлении каждого охранника!
+      for (let p = 0; p < 10; p++) {
+        const ang = -Math.PI * Math.random();
+        const spd = 55 + Math.random() * 130;
+        particles.push({
+          x: gx + (Math.random() - 0.5) * 34,
+          y: gFeetY - 4,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 35,
+          size: 5 + Math.random() * 5,
+          color: p % 3 === 0 ? '#3b82f6' : p % 3 === 1 ? '#ef4444' : '#b08968',
+          life: 0.48,
+          maxLife: 0.48,
+          isPuff: true,
+        });
+      }
+    });
+  }
+
   function ensureZombies() {
     if (wavesStopped) return;
     const waveGoal = getZombiesPerWave(state.wave);
     const isBossWave = state.wave % 5 === 0;
-    const remainingToSpawn = Math.max(0, waveGoal - waveKills - zombies.length);
-    const needed = Math.min(getMaxZombiesOnScreen(), zombies.length + remainingToSpawn);
+    // Призванные Охранники Депутата не считаются в лимит спавна основной волны!
+    const mainZombiesAlive = zombies.filter((z) => !z.isSummoned).length;
+    const remainingToSpawn = Math.max(0, waveGoal - waveKills - mainZombiesAlive);
+    const neededMain = Math.min(getMaxZombiesOnScreen(), mainZombiesAlive + remainingToSpawn);
 
     let offset = 0;
-    while (zombies.length < needed) {
-      const willBeLastOfWave = waveKills + zombies.length + 1 >= waveGoal;
+    let curMain = mainZombiesAlive;
+    while (curMain < neededMain) {
+      const willBeLastOfWave = waveKills + curMain + 1 >= waveGoal;
       const shouldSpawnBoss = isBossWave && !bossSpawnedForWave && willBeLastOfWave;
       if (shouldSpawnBoss) {
         bossSpawnedForWave = true;
       }
       spawnZombie(offset, shouldSpawnBoss);
+      curMain += 1;
       offset += 110;
     }
   }
@@ -3474,9 +3650,23 @@
         finalDamage = Math.round(finalDamage * yb.bossDmgMult);
       }
     }
+    // Пока рядом с Депутатом живы его Охранники — он «Под охраной» и получает -25% урона!
+    if (zombie.type === 'deputy' && zombies.some((g) => g.ownerDeputyId === zombie.id && g.hp > 0)) {
+      finalDamage = Math.max(1, Math.round(finalDamage * 0.75));
+    }
     zombie.hp -= finalDamage;
     zombie.hitFlash = 0.14;
     zombie.shake = isAuto ? 4 : 7;
+
+    // Если у Депутата осталось <= 45% HP — призывает 3 Охранников вокруг себя (как Диско-Зомби в PvZ)!
+    if (
+      zombie.type === 'deputy' &&
+      !zombie.guardsSummoned &&
+      zombie.hp > 0 &&
+      zombie.hp <= zombie.maxHp * 0.45
+    ) {
+      summonDeputyGuards(zombie);
+    }
 
     // Отбрасывание зомби назад (крупная Контролёрша сопротивляется отбросу на 55%!)
     const baseKb = projOpts && projOpts.extraKnockback !== undefined
@@ -3531,7 +3721,9 @@
     if (idx !== -1) zombies.splice(idx, 1);
 
     state.zombiesKilled += 1;
-    waveKills += 1;
+    if (!zombie.isSummoned) {
+      waveKills += 1;
+    }
     const waveGoal = getZombiesPerWave(state.wave);
     if (waveKills >= waveGoal && zombies.length === 0) {
       const clearBonus = Math.round(calcZombieCoinReward(state.wave) * 3 * getCoinBonusMultiplier());
@@ -4589,6 +4781,14 @@
       const slowMult = (z.slowTimer > 0 ? 0.65 : 1.0) * yardSlow;
       if (z.slowTimer > 0) z.slowTimer = Math.max(0, z.slowTimer - dt);
       if (z.healFlash > 0) z.healFlash = Math.max(0, z.healFlash - dt);
+      if (z.summonPoseTimer > 0) z.summonPoseTimer = Math.max(0, z.summonPoseTimer - dt);
+
+      // Анимация вылезания призванного Охранника из-под земли (как танцоры Диско-Зомби в PvZ!)
+      if (z.spawnPop > 0) {
+        z.spawnPop = Math.max(0, z.spawnPop - dt);
+        z.walkBlend = 0;
+        continue;
+      }
 
       // Оглушение от крика «СКОЛЬКО?!» Яростной бабки: зомби стоит в звёздочках и не может идти/бить/лечиться!
       if (z.stunTimer > 0) {
@@ -6440,8 +6640,31 @@
       const hasRig = rig && rig.torso && rig.legL && rig.legR;
       const fallbackSprite = window.SPRITES.zombies && window.SPRITES.zombies[z.type];
 
+      // Синий защитный контур под Депутатом, пока его прикрывают Охранники!
+      const deputyProtected =
+        z.type === 'deputy' && zombies.some((g) => g.ownerDeputyId === z.id && g.hp > 0);
+      if (deputyProtected) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(96, 165, 250, 0.9)';
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.22)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(zx, z.y + zh * 0.45, zw * 0.56, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
-      ctx.translate(zx, zy);
+      // Плавное вылезание Охранника снизу из-под плитки с обрезкой по уровню земли!
+      const popFrac = z.spawnPop > 0 ? Math.min(1, z.spawnPop / 0.48) : 0;
+      if (popFrac > 0) {
+        const groundLine = z.y + zh * 0.47;
+        ctx.beginPath();
+        ctx.rect(zx - zw * 1.4, groundLine - zh * 1.6, zw * 2.8, zh * 1.6);
+        ctx.clip();
+      }
+      ctx.translate(zx, zy + popFrac * zh * 0.92);
 
       // Фильтр состояния (удар, лечение врача, поджог Патриотки, кофейное замедление)
       if (z.hitFlash > 0) {
@@ -6501,6 +6724,25 @@
         ctx.strokeRect(-zw / 2, -zh / 2, zw, zh);
       }
       ctx.filter = 'none';
+
+      // Мигающий сине-красный маячок-мигалка на голове Депутата!
+      if (z.type === 'deputy') {
+        const strobeSpeed = z.guardsSummoned ? 0.022 : 0.009;
+        const phase = Math.sin(performance.now() * strobeSpeed + z.id);
+        const isRed = z.guardsSummoned && phase < 0;
+        const bx = -zw * 0.08;
+        const by = -zh * 0.42;
+        const glowR = z.guardsSummoned ? 26 : 16;
+        const gCol = isRed ? 'rgba(239, 68, 68, 0.75)' : 'rgba(59, 130, 246, 0.78)';
+        const gradB = ctx.createRadialGradient(bx, by, 2, bx, by, glowR);
+        gradB.addColorStop(0, '#ffffff');
+        gradB.addColorStop(0.35, gCol);
+        gradB.addColorStop(1, 'rgba(59, 130, 246, 0)');
+        ctx.fillStyle = gradB;
+        ctx.beginPath();
+        ctx.arc(bx, by, glowR, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
 
       // Полоска HP и подпись типа над зомби

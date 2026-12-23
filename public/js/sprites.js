@@ -64,6 +64,8 @@ window.SPRITE_PATHS = {
     scammer: '/assets/zombie-scammer.png',
     controller: '/assets/zombie-controller.png',
     diva: '/assets/zombie-diva.png',
+    deputy: '/assets/zombie-deputy.png',
+    guard: '/assets/zombie-guard.png',
   },
   zombieRigs: {
     doctor: {
@@ -85,6 +87,16 @@ window.SPRITE_PATHS = {
       torso: '/assets/zombie-diva-torso.png',
       legL: '/assets/zombie-diva-leg-l.png',
       legR: '/assets/zombie-diva-leg-r.png',
+    },
+    deputy: {
+      torso: '/assets/zombie-deputy-torso.png',
+      legL: '/assets/zombie-deputy-leg-l.png',
+      legR: '/assets/zombie-deputy-leg-r.png',
+    },
+    guard: {
+      torso: '/assets/zombie-guard-torso.png',
+      legL: '/assets/zombie-guard-leg-l.png',
+      legR: '/assets/zombie-guard-leg-r.png',
     },
   },
   needle: null,
@@ -123,6 +135,8 @@ window.ZOMBIE_RIG_META = {
   controller: { pivL: [0.43, 0.67], pivR: [0.58, 0.68], strideAmp: 0.32, stepRate: 0.095, liftPx: 0.022, torsoTilt: 0.048 },
   scammer:    { pivL: [0.53, 0.65], pivR: [0.65, 0.66], strideAmp: 0.39, stepRate: 0.130, liftPx: 0.028, torsoTilt: 0.060 },
   diva:       { pivL: [0.51, 0.70], pivR: [0.65, 0.70], strideAmp: 0.35, stepRate: 0.122, liftPx: 0.026, torsoTilt: 0.052 },
+  deputy:     { pivL: [0.50, 0.66], pivR: [0.62, 0.68], strideAmp: 0.34, stepRate: 0.108, liftPx: 0.024, torsoTilt: 0.050 },
+  guard:      { pivL: [0.53, 0.65], pivR: [0.65, 0.66], strideAmp: 0.40, stepRate: 0.132, liftPx: 0.028, torsoTilt: 0.058 },
 };
 
 window.SPRITES = {
@@ -156,12 +170,16 @@ window.SPRITES = {
     scammer: null,
     controller: null,
     diva: null,
+    deputy: null,
+    guard: null,
   },
   zombieRigs: {
     doctor: { torso: null, legL: null, legR: null },
     scammer: { torso: null, legL: null, legR: null },
     controller: { torso: null, legL: null, legR: null },
     diva: { torso: null, legL: null, legR: null },
+    deputy: { torso: null, legL: null, legR: null },
+    guard: { torso: null, legL: null, legR: null },
   },
   needle: null,
   coin: null,
