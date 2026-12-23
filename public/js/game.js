@@ -306,11 +306,28 @@
     const list = ['granny'];
     for (let i = 0; i < SLOT_COUNT; i++) {
       const def = getSlotHero(i);
-      if (def && !list.includes(def.id)) {
+      // Яростная бабка говорит НЕ по кругу, а гарантированно при входе в Ярость (<50% HP),
+      // поэтому не задерживает очередь остальных бабок!
+      if (def && def.id !== 'hero_furious' && !list.includes(def.id)) {
         list.push(def.id);
       }
     }
     return list;
+  }
+
+  // Приоритетная реплика вне очереди (для крика Ярости «СКОЛЬКО?!» при HP <= 50% — срабатывает ВСЕГДА!)
+  function playPriorityBattleVoice(audioEl) {
+    if (!isVoicesEnabled() || !audioEl) return false;
+    stopAllBattleVoices();
+    const now = performance.now();
+    lastBattleVoiceStartedAt = now;
+    try {
+      audioEl.currentTime = 0;
+      audioEl.play().catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function tryPlayBattleVoice(speakerKey, audioEl, opts = {}) {
@@ -1232,10 +1249,18 @@
     return { cd, billCount, billDmg, vulnPct, burnDur, knockback };
   }
 
-  // Балансный танк-боец «Яростная бабка» (ходит впереди, танкует ВСЕХ включая дальников, на <50% HP кричит «СКОЛЬКО?!» — стан + 5.5с Ярости -> хил на слоте!)
+  // Балансный танк-боец «Яростная бабка» (ходит впереди, танкует ВСЕХ включая дальников, на <=50% HP ВСЕГДА кричит «СКОЛЬКО?!» — стан + 5.5с Ярости с защитой -> хил на слоте!)
   function getFuriousStats(lvl) {
     const safeLvl = Math.max(1, lvl);
-    const maxHp = Math.round(170 * Math.pow(1.185, safeLvl - 1) + (safeLvl - 1) * 55);
+    const levelHp = Math.round(320 * Math.pow(1.22, safeLvl - 1) + (safeLvl - 1) * 120);
+    // Сбалансированный запас прочности под текущую волну и шаль главной бабки, чтобы зомби никогда не выносили танка моментально!
+    const waveFloorHp = Math.round(
+      calcZombieAttackDamage(state.wave) * (12 + Math.min(20, (safeLvl - 1) * 0.85))
+    );
+    const grannyFloorHp = Math.round(
+      getShawlMaxHp() * (1.5 + Math.min(1.8, (safeLvl - 1) * 0.08))
+    );
+    const maxHp = Math.max(levelHp, waveFloorHp, grannyFloorHp);
     const caneDmg = Math.round(
       (10 + safeLvl * 5) * Math.pow(1.225, Math.max(0, safeLvl - 1)) +
         state.clickDamage * (0.9 + safeLvl * 0.04)
@@ -1243,12 +1268,13 @@
     const normalCd = Math.max(0.72, 0.96 - (safeLvl - 1) * 0.01);
     const rageCd = 0.34; // почти 3 яростных удара тростью в секунду!
     const rageDur = Math.min(6.8, 5.5 + (safeLvl - 1) * 0.05);
+    const rageDmgReduction = 0.45; // -45% входящего урона в Ярости, чтобы успела разнести толпу!
     const stunDur = Math.min(2.3, 1.5 + (safeLvl - 1) * 0.035);
     const bossStunDur = Math.min(1.4, 0.95 + (safeLvl - 1) * 0.02);
     const healTime = Math.max(6.5, 9.5 - (safeLvl - 1) * 0.12);
     const normalKb = 28;
     const rageKb = 62;
-    return { maxHp, caneDmg, normalCd, rageCd, rageDur, stunDur, bossStunDur, healTime, normalKb, rageKb };
+    return { maxHp, caneDmg, normalCd, rageCd, rageDur, rageDmgReduction, stunDur, bossStunDur, healTime, normalKb, rageKb };
   }
 
   function getTotalPassiveDps() {
@@ -3438,25 +3464,30 @@
     }
 
     sfxRageStun();
-    tryPlayBattleVoice('hero_furious', furiousUltAudio, {
-      perHeroCd: 18000,
-      chance: 0.9,
-    });
+    // При падении HP <= 50% ВСЕГДА кричит «СКОЛЬКО?!» вне очереди по кругу!
+    playPriorityBattleVoice(furiousUltAudio);
   }
 
   function damageFuriousTank(rt, amount, attackerZombie) {
     const tk = rt && rt.tank;
     if (!tk || tk.mode === 'retreat' || tk.mode === 'heal') return;
     const lvl = getHeroLevel('hero_furious');
+    const fs = getFuriousStats(lvl);
 
-    tk.hp = Math.max(0, tk.hp - amount);
+    // В режиме ЯРОСТИ адреналин снижает входящий урон на 45%, чтобы бабка не падала сразу после крика!
+    const effectiveAmt =
+      tk.mode === 'rage'
+        ? Math.max(1, Math.round(amount * (1 - (fs.rageDmgReduction || 0.45))))
+        : amount;
+
+    tk.hp = Math.max(0, tk.hp - effectiveAmt);
     tk.hitFlash = 0.2;
     tk.hurtShake = 9;
 
     floatingTexts.push({
       x: tk.x + (Math.random() - 0.5) * 20,
       y: tk.feetY - rt.height * 0.95,
-      text: `-${formatNum(amount)}`,
+      text: `-${formatNum(effectiveAmt)}`,
       color: '#fca5a5',
       size: 16,
       vy: -55,
@@ -3480,6 +3511,14 @@
     }
     sfxGrannyHurt();
 
+    // Анти-ваншот порог Ярости: если Ярость ещё не срабатывала и HP упало <= 50% —
+    // даже мощнейший удар босса НЕ может перепрыгнуть Ярость и сразу убить её!
+    if (!tk.rageUsed && tk.hp <= tk.maxHp * 0.5) {
+      tk.hp = Math.max(tk.hp, Math.max(1, Math.round(tk.maxHp * 0.36)));
+      triggerFuriousRage(rt, lvl);
+      return;
+    }
+
     // Если HP <= 0 -> немедленно уходит на свой слот лечиться!
     if (tk.hp <= 0) {
       tk.mode = 'retreat';
@@ -3495,11 +3534,6 @@
         maxLife: 1.1,
       });
       return;
-    }
-
-    // При падении HP ниже 50% — ВЗРЫВАЕТСЯ В ЯРОСТЬ «СКОЛЬКО?!»!
-    if (!tk.rageUsed && tk.hp <= tk.maxHp * 0.5) {
-      triggerFuriousRage(rt, lvl);
     }
   }
 
