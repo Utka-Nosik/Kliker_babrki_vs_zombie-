@@ -1681,7 +1681,7 @@
         { time: 0, wavePose: false },
         { time: 3950, wavePose: true },
       ],
-      desc: 'С криком «А я думала сова!» выпускает с неба боевых сов: обычного зомби сова уносит вверх (мгновенная победа + монеты!), а БОССА клюёт на 4%–8% от его макс. HP + бонус урона. На 15 и 32 ур. сов становится больше.',
+      desc: 'С криком «А я думала сова!» выпускает с неба боевых сов: с шансом 60% сова уносит обычного зомби вверх (мгновенная победа + монеты!), а если враг вырвался — наносит ему КРИТ на 50% от его здоровья! БОССА клюёт на 4%–8% от макс. HP + бонус урона.',
     },
     {
       id: 'hero_antibiden',
@@ -1870,17 +1870,19 @@
     return { cd, count, dmg, hpPct, bossHpPct, radius };
   }
 
-  // Честная «Думала Сова» (1 -> 3 совы, тактически крадёт опасных врагов, боссу наносит 4%..8% HP!)
+  // Честная «Думала Сова» (1 -> 3 совы, шанс утащить 60%, при срыве крит 50% HP, боссу 4%..8% HP!)
   function getSovaStats(lvl) {
     const safeLvl = Math.max(1, lvl);
     const cd = Math.max(13.0, 18.5 - (safeLvl - 1) * 0.22);
     const count = Math.min(3, 1 + (safeLvl >= 15 ? 1 : 0) + (safeLvl >= 32 ? 1 : 0));
+    const snatchChance = 0.60;   // 60% шанс утащить обычного зомби вверх
+    const failCritHpPct = 0.50;  // если не утащила — КРИТ на 50% здоровья зомби!
     const bossHpPct = Math.min(0.08, 0.04 + (safeLvl - 1) * 0.0018);    // 4% -> 8% по боссу
     const bossFlatDmg = Math.round(
       (22 + safeLvl * 10) * Math.pow(1.228, Math.max(0, safeLvl - 1)) +
         state.clickDamage * (2.2 + safeLvl * 0.09)
     );
-    return { cd, count, bossHpPct, bossFlatDmg };
+    return { cd, count, snatchChance, failCritHpPct, bossHpPct, bossFlatDmg };
   }
 
   // Честная «АнтиБайден» (откат 17.5с -> 12.5с, поднимает 12..18 слегка горящих долларов, отталкивает + вешает ожог +22%..+45% входящего урона!)
@@ -2208,7 +2210,7 @@
       const nextOwlHint = lvl < 15 ? ' (2-я на 15 ур.)' : lvl < 32 ? ' (3-я на 32 ур.)' : ' (макс.)';
       statsChipsHtml = `
         <span class="slot-stat-chip"><span class="inline-ico">${ico('owl')}</span> ${ss.count} сова${ss.count > 1 ? 'ы' : ''}${nextOwlHint}</span>
-        <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> Крадёт обычных</span>
+        <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> Утащить 60% • Срыв: крит 50% HP</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Боссу ${Math.round(ss.bossHpPct * 100)}% HP</span>
         <span class="slot-stat-chip"><span class="inline-ico">${ico('clock')}</span> Раз в ${ss.cd.toFixed(1)}с</span>
       `;
@@ -2400,7 +2402,7 @@
               : def.kind === 'owl'
                 ? (() => {
                     const ss = getSovaStats(Math.max(1, lvl));
-                    return `${ss.count} ${ss.count === 1 ? 'сова уносит врага' : 'совы уносят врагов'} вверх (Боссу -${Math.round(ss.bossHpPct * 100)}% HP)`;
+                    return `${ss.count} ${ss.count === 1 ? 'сова' : 'совы'}: 60% утащить врага, при срыве КРИТ -50% HP (Боссу -${Math.round(ss.bossHpPct * 100)}% HP)`;
                   })()
                 : def.kind === 'dollar'
                   ? (() => {
@@ -5180,8 +5182,8 @@
             o.phase = 'ascend';
             o.vx = 240;
             o.vy = -580;
-          } else {
-            // Обычного зомби сова ХВАТАЕТ КОГТЯМИ И УНОСИТ ВВЕРХ!
+          } else if (Math.random() < 0.60) {
+            // С шансом 60% обычного зомби сова ХВАТАЕТ КОГТЯМИ И УНОСИТ ВВЕРХ!
             sfxOwlGrab(false);
             o.carried = {
               type: target.type,
@@ -5203,6 +5205,39 @@
             o.phase = 'carry';
             o.vx = 65 + (Math.random() - 0.5) * 60;
             o.vy = -440;
+          } else {
+            // Новый навык при срыве (40%): зомби вырывается, но сова полосует когтями на КРИТ 50% от его здоровья!
+            sfxOwlGrab(true);
+            const critDmg = Math.max(1, Math.round(target.maxHp * 0.50));
+            damageZombie(target, critDmg, true, true, { extraKnockback: 18, silent: true });
+            floatingTexts.push({
+              x: target.x,
+              y: target.y - (target.height || 80) * 0.62,
+              text: 'КРИТ СОВЫ -50%!',
+              color: '#fbbf24',
+              size: 19,
+              vy: -56,
+              life: 1.2,
+              maxLife: 1.2,
+            });
+            for (let f = 0; f < 9; f++) {
+              const ang = Math.random() * Math.PI * 2;
+              const spd = 65 + Math.random() * 130;
+              particles.push({
+                x: o.x,
+                y: o.y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 35,
+                size: 4.5 + Math.random() * 3.5,
+                color: f % 2 === 0 ? '#a46936' : '#fde047',
+                life: 0.5,
+                maxLife: 0.5,
+                isPuff: true,
+              });
+            }
+            o.phase = 'ascend';
+            o.vx = 210 + (Math.random() - 0.5) * 60;
+            o.vy = -540;
           }
         } else {
           o.vx = (dx / dist) * o.speed;
