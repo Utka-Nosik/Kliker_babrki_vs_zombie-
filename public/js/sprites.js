@@ -102,12 +102,11 @@ window.SPRITE_PATHS = {
   needle: null,
   coin: null,
   background: '/assets/bg-dacha.jpg',
-  bgUpgraded: '/assets/bg-dacha-upgraded.jpg',
   dachaTiers: {
-    tier2: '/assets/dacha-tier2.png',
-    tier3: '/assets/dacha-tier3.png',
-    tier4: '/assets/dacha-tier4.png',
-    tier5: '/assets/dacha-tier5.png',
+    tier2: '/assets/bg-dacha-stage2.jpg',
+    tier3: '/assets/bg-dacha-stage3.jpg',
+    tier4: '/assets/bg-dacha-stage4.jpg',
+    tier5: '/assets/bg-dacha-stage5.jpg',
   },
   props: {
     prop_bench: '/assets/prop-bench.png',
@@ -184,7 +183,6 @@ window.SPRITES = {
   needle: null,
   coin: null,
   background: null,
-  bgUpgraded: null,
   dachaTiers: {
     tier2: null,
     tier3: null,

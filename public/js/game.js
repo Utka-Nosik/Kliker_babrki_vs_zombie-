@@ -1022,14 +1022,14 @@
     return Math.min(0.62, getUpgradeLevel('heavy_needles') * 0.03 + yb.critAdd);
   }
 
-  // ===== Система эволюции Дачи (5 визуальных стадий, как Замок в Grow Castle!) =====
+  // ===== Система поэтапной эволюции Дачи (5 полноразмерных стадий в натуральном масштабе!) =====
   const DACHA_MAX_LEVEL = 60;
   const DACHA_TIERS = [
-    { tier: 1, minLvl: 0,  name: 'Скромная дачка',     shortNext: 'Ремонт',   dmgBonusPct: 0,  spriteKey: null },
-    { tier: 2, minLvl: 4,  name: 'Обновлённая дача',   shortNext: 'Крыша',    dmgBonusPct: 8,  spriteKey: 'tier2' },
-    { tier: 3, minLvl: 9,  name: 'Кирпичная дача',     shortNext: '2 этажа',  dmgBonusPct: 18, spriteKey: 'tier3' },
-    { tier: 4, minLvl: 16, name: 'Двухэтажный терем',  shortNext: 'Усадьба',  dmgBonusPct: 30, spriteKey: 'tier4' },
-    { tier: 5, minLvl: 24, name: 'Роскошная усадьба',  shortNext: null,       dmgBonusPct: 45, spriteKey: 'tier5' },
+    { tier: 1, minLvl: 0,  name: 'Скромная дачка',     shortNext: 'Стены и окна', dmgBonusPct: 0,  spriteKey: null },
+    { tier: 2, minLvl: 6,  name: 'Новые стены и окна', shortNext: 'Крыша и печь', dmgBonusPct: 8,  spriteKey: 'tier2' },
+    { tier: 3, minLvl: 14, name: 'Кирпичная дача',     shortNext: '2-й этаж',     dmgBonusPct: 18, spriteKey: 'tier3' },
+    { tier: 4, minLvl: 24, name: 'Двухэтажный терем',  shortNext: 'Усадьба',      dmgBonusPct: 30, spriteKey: 'tier4' },
+    { tier: 5, minLvl: 38, name: 'Роскошная усадьба',  shortNext: null,           dmgBonusPct: 45, spriteKey: 'tier5' },
   ];
 
   function getDachaLevel() {
@@ -1049,26 +1049,37 @@
   }
 
   function getDachaUpgradeCost(lvl = getDachaLevel()) {
-    return Math.round(95 * Math.pow(1.31, lvl) + lvl * 45);
+    // Честная долгосрочная кривая: ремонт стен на ~12 волне, крыша на ~25, 2-й этаж на ~42, роскошная усадьба на ~60+!
+    return Math.round(240 * Math.pow(1.42, lvl) + lvl * 180);
   }
 
   function getDachaHpBonus(lvl = getDachaLevel()) {
     if (lvl <= 0) return 0;
-    return Math.round(65 * Math.pow(1.185, lvl - 1) + lvl * 45);
+    return Math.round(80 * Math.pow(1.19, lvl - 1) + lvl * 55);
   }
 
   function getDachaArmor(lvl = getDachaLevel()) {
-    return Math.min(0.32, lvl * 0.011);
+    return Math.min(0.32, lvl * 0.0085);
   }
 
   function getDachaRegenPctPerSec(lvl = getDachaLevel()) {
     if (lvl <= 0) return 0;
-    return Math.min(2.6, 0.35 + lvl * 0.085);
+    return Math.min(2.6, 0.35 + lvl * 0.065);
   }
 
   let dachaUpgradeFlash = 0;
+  let dachaPrevStageImg = null;
+  let dachaFadeTimer = 0;
   let dachaBtnHovered = false;
-  let dachaBtnRect = { x: 12, y: 80, w: 108, h: 52 };
+  let dachaBtnRect = { x: 12, y: 100, w: 112, h: 54 };
+
+  function getDachaBgImageForTier(tierNum) {
+    if (tierNum >= 2 && window.SPRITES.dachaTiers) {
+      const img = window.SPRITES.dachaTiers[`tier${tierNum}`];
+      if (img) return img;
+    }
+    return window.SPRITES.background;
+  }
 
   function upgradeDacha() {
     const lvl = getDachaLevel();
@@ -1077,12 +1088,17 @@
     if (state.coins < cost) return;
 
     const prevTier = getDachaTierInfo(lvl).cur.tier;
+    const prevImg = getDachaBgImageForTier(prevTier);
     state.coins -= cost;
     if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
     state.upgrades.dacha_lvl = lvl + 1;
 
     const newInfo = getDachaTierInfo(lvl + 1);
     const evolved = newInfo.cur.tier > prevTier;
+    if (evolved) {
+      dachaPrevStageImg = prevImg;
+      dachaFadeTimer = 0.9;
+    }
 
     applyUpgradeStats(true);
     dachaUpgradeFlash = evolved ? 1.5 : 0.75;
@@ -2599,17 +2615,17 @@
       ? Math.max(28, granny.x - granny.width * 0.78)
       : Math.max(allyW * 0.62, granny.x - granny.width * 1.02);
     const frontUpperX = isCompact
-      ? Math.min(viewW * 0.42, granny.x + granny.width * 0.72)
-      : granny.x + granny.width * 0.86;
+      ? Math.min(viewW * 0.36, granny.x + granny.width * 0.56)
+      : granny.x + granny.width * 0.64;
     const frontLowerX = isCompact
-      ? Math.min(viewW * 0.39, granny.x + granny.width * 0.60)
-      : granny.x + granny.width * 0.68;
+      ? Math.min(viewW * 0.38, granny.x + granny.width * 0.56)
+      : granny.x + granny.width * 0.64;
 
     const isShortLandscape = viewH <= 540 && viewW > viewH;
     const slotCoords = [
-      { x: backX - (isShortLandscape ? 18 : 0), feetY: pathBounds.topY + pathH * 0.16 },
-      { x: backX + (isShortLandscape ? 28 : isCompact ? 8 : 16), feetY: pathBounds.topY + pathH * 0.94 },
-      { x: frontUpperX, feetY: pathBounds.topY + pathH * 0.04 },
+      { x: backX - (isShortLandscape ? 16 : 0), feetY: pathBounds.topY + pathH * 0.16 },
+      { x: backX + (isShortLandscape ? 26 : isCompact ? 8 : 16), feetY: pathBounds.topY + pathH * 0.94 },
+      { x: frontUpperX, feetY: pathBounds.topY + pathH * 0.13 },
       { x: frontLowerX, feetY: pathBounds.topY + pathH * 1.02 },
     ];
 
@@ -2624,26 +2640,25 @@
       rt.padH = Math.max(isCompact ? 18 : 22, Math.round(allyW * 0.30));
     });
 
-    // 3 строительных слота вдоль газона перед грядками (не перекрывают ни бабок, ни дорожку зомби!)
-    const propXs = [0.42, 0.59, 0.76];
-    const propFeetY = Math.min(pathBounds.topY - 2, bgRect.y + bgRect.h * 0.618);
-    const propH = Math.round(Math.max(isCompact ? 56 : 78, Math.min(124, bgRect.h * 0.165)));
+    // 3 строительных слота РОВНО в центрах 3 нарисованных грунтовых площадок вдоль зелёного забора!
+    const propXs = [0.405, 0.583, 0.768];
+    const propFeetY = Math.min(pathBounds.topY - 6, bgRect.y + bgRect.h * 0.592);
+    const propH = Math.round(Math.max(isCompact ? 54 : 74, Math.min(118, bgRect.h * 0.155)));
     propSlotRuntime.forEach((pr, idx) => {
       const rawX = bgRect.x + bgRect.w * propXs[idx];
-      pr.x = Math.max(granny.x + granny.width * 0.85, Math.min(viewW - 44, rawX));
-      pr.feetY = Math.max(isShortLandscape ? 88 : 110, propFeetY);
+      pr.x = Math.max(slotRuntime[2].x + slotRuntime[2].width * 0.55, Math.min(viewW - 44, rawX));
+      pr.feetY = Math.max(isShortLandscape ? 86 : 108, propFeetY);
       pr.height = propH;
-      pr.width = Math.round(propH * 0.96);
+      pr.width = Math.round(propH * 1.08);
     });
 
-    // Кнопка улучшения Дачи прямо возле дома (удобно кликать с ПК и телефона, не мешает верхнему HUD и слотам!)
-    const btnW = isCompact || isShortLandscape ? 94 : 114;
-    const btnH = isCompact || isShortLandscape ? 46 : 54;
-    const topSafeY = isShortLandscape ? 62 : isCompact ? 68 : 74;
-    const desiredY = Math.max(topSafeY, Math.min(slotRuntime[0].y - slotRuntime[0].height * 0.55 - btnH - 6, bgRect.y + bgRect.h * 0.16));
+    // Кнопка улучшения Дачи аккуратно с воздушным отступом ниже левого HUD (не прилипает к монетам и волне!)
+    const btnW = isCompact || isShortLandscape ? 98 : 118;
+    const btnH = isCompact || isShortLandscape ? 48 : 56;
+    const topSafeY = isShortLandscape ? 88 : isCompact ? 96 : 106;
     dachaBtnRect = {
-      x: Math.max(10, Math.min(viewW * 0.16, bgRect.x + bgRect.w * 0.02 + 8)),
-      y: Math.max(topSafeY, desiredY),
+      x: Math.max(10, Math.min(viewW * 0.14, bgRect.x + bgRect.w * 0.015 + 10)),
+      y: topSafeY,
       w: btnW,
       h: btnH,
     };
@@ -5495,6 +5510,10 @@
     if (dachaUpgradeFlash > 0) {
       dachaUpgradeFlash = Math.max(0, dachaUpgradeFlash - dt);
     }
+    if (dachaFadeTimer > 0) {
+      dachaFadeTimer = Math.max(0, dachaFadeTimer - dt);
+      if (dachaFadeTimer <= 0) dachaPrevStageImg = null;
+    }
 
     for (const cl of skyClouds) {
       cl.xFrac += cl.speed * dt;
@@ -5505,21 +5524,21 @@
       bf.phase += bf.speed * dt;
     }
 
-    // Дымок из трубы дачи (начиная со Стадии 3 — кирпичная дача и выше!)
+    // Дымок из кирпичной трубы на Этапе 3 (Кирпичная дача)!
     const tier = getDachaTierInfo().cur.tier;
-    if (tier >= 3 && Math.random() < dt * 2.4) {
-      const chimX = tier >= 4 ? bgRect.x + bgRect.w * 0.145 : bgRect.x + bgRect.w * 0.165;
-      const chimY = tier >= 4 ? bgRect.y + bgRect.h * 0.12 : bgRect.y + bgRect.h * 0.17;
+    if (tier === 3 && Math.random() < dt * 2.5) {
+      const chimX = bgRect.x + bgRect.w * 0.18;
+      const chimY = bgRect.y + bgRect.h * 0.03;
       ambientSmoke.push({
-        x: chimX + (Math.random() - 0.5) * 6,
+        x: chimX + (Math.random() - 0.5) * 8,
         y: chimY,
-        vx: 10 + Math.random() * 12,
-        vy: -22 - Math.random() * 14,
-        size: 6 + Math.random() * 4,
-        grow: 10,
-        color: 'rgba(245, 240, 232, 0.52)',
-        life: 2.1,
-        maxLife: 2.1,
+        vx: 14 + Math.random() * 14,
+        vy: -16 - Math.random() * 12,
+        size: 7 + Math.random() * 4,
+        grow: 11,
+        color: 'rgba(248, 244, 236, 0.52)',
+        life: 2.0,
+        maxLife: 2.0,
       });
     }
 
@@ -5662,12 +5681,44 @@
 
       if (spr) {
         const aspect = spr.naturalWidth / Math.max(1, spr.naturalHeight);
-        const hMult = def.id === 'prop_scarecrow' ? 1.12 : def.id === 'prop_samovar' ? 0.98 : 0.94;
+        const hMult =
+          def.id === 'prop_scarecrow'
+            ? 1.08
+            : def.id === 'prop_bench'
+              ? 0.86
+              : def.id === 'prop_samovar'
+                ? 0.92
+                : 0.88;
         const dh = pr.height * hMult;
         const dw = dh * aspect;
         ctx.drawImage(spr, -dw / 2, -dh, dw, dh);
       }
       ctx.filter = 'none';
+      ctx.restore();
+
+      // Пучки рисованной травы поверх самого основания ножек/столба — полностью убирают эффект «наклейки»!
+      ctx.save();
+      const baseW = pr.width * 0.36;
+      const tufts = [-baseW, -baseW * 0.35, baseW * 0.35, baseW];
+      for (let ti = 0; ti < tufts.length; ti++) {
+        const gx = pr.x + tufts[ti];
+        const gy = pr.feetY + 3;
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx - 3.5, gy - 7.5);
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + 1.5, gy - 9);
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(gx + 4.5, gy - 6.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = ti % 2 === 0 ? '#659436' : '#7ba842';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       ctx.restore();
 
       // Мини-табличка уровня постройки
@@ -5791,20 +5842,65 @@
     if (window.SPRITES.background) {
       computeDachaLayout();
       const tierInfo = getDachaTierInfo().cur;
-      const tierImg =
-        tierInfo.spriteKey && window.SPRITES.dachaTiers
-          ? window.SPRITES.dachaTiers[tierInfo.spriteKey]
-          : null;
-      const useUpgradedBg = tierInfo.tier >= 2 && tierImg && window.SPRITES.bgUpgraded;
+      const curBgImg = getDachaBgImageForTier(tierInfo.tier) || window.SPRITES.background;
 
-      // 1. Фон дачи (обычный для Стадии 1, чистый с небом и кроной для улучшенных Стадий 2..5!)
-      ctx.drawImage(
-        useUpgradedBg ? window.SPRITES.bgUpgraded : window.SPRITES.background,
-        bgRect.x,
-        bgRect.y,
-        bgRect.w,
-        bgRect.h
-      );
+      // 1. Полноразмерный бесшовный фон дачи текущей стадии (Этапы 1..5 в натуральном масштабе!)
+      if (dachaFadeTimer > 0 && dachaPrevStageImg) {
+        ctx.drawImage(dachaPrevStageImg, bgRect.x, bgRect.y, bgRect.w, bgRect.h);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, 1 - dachaFadeTimer / 0.9));
+        ctx.drawImage(curBgImg, bgRect.x, bgRect.y, bgRect.w, bgRect.h);
+        ctx.restore();
+      } else {
+        ctx.drawImage(curBgImg, bgRect.x, bgRect.y, bgRect.w, bgRect.h);
+      }
+
+      // Золотая вспышка при перестройке дома!
+      if (dachaUpgradeFlash > 0) {
+        ctx.save();
+        const gA = Math.min(0.42, dachaUpgradeFlash * 0.3);
+        const fg = ctx.createRadialGradient(
+          bgRect.x + bgRect.w * 0.14,
+          bgRect.y + bgRect.h * 0.42,
+          18,
+          bgRect.x + bgRect.w * 0.14,
+          bgRect.y + bgRect.h * 0.42,
+          bgRect.h * 0.48
+        );
+        fg.addColorStop(0, `rgba(254, 240, 138, ${gA})`);
+        fg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = fg;
+        ctx.fillRect(bgRect.x, bgRect.y, bgRect.w * 0.38, bgRect.h * 0.85);
+        ctx.restore();
+      }
+
+      // Тёплое мерцание фонаря у крыльца (Этапы 3..5) и блеск золотого петушка (Этап 5)!
+      if (tierInfo.tier >= 3) {
+        ctx.save();
+        const tGlow = 0.24 + Math.sin(performance.now() * 0.0045) * 0.07;
+        const lx = bgRect.x + bgRect.w * (tierInfo.tier === 5 ? 0.105 : 0.064);
+        const ly = bgRect.y + bgRect.h * (tierInfo.tier === 5 ? 0.445 : 0.305);
+        const lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, bgRect.h * 0.07);
+        lg.addColorStop(0, `rgba(255, 232, 140, ${tGlow * 1.4})`);
+        lg.addColorStop(1, 'rgba(255, 196, 80, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(lx, ly, bgRect.h * 0.07, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (tierInfo.tier >= 5) {
+          const glint = 0.38 + Math.sin(performance.now() * 0.007) * 0.28;
+          const rx = bgRect.x + bgRect.w * 0.247;
+          const ry = bgRect.y + bgRect.h * 0.052;
+          ctx.strokeStyle = `rgba(254, 240, 138, ${glint})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(rx - 10, ry); ctx.lineTo(rx + 10, ry);
+          ctx.moveTo(rx, ry - 10); ctx.lineTo(rx, ry + 10);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       // 2. Плывущие мягкие облачка в верхнем небе
       ctx.save();
@@ -5821,50 +5917,6 @@
         ctx.fill();
       }
       ctx.restore();
-
-      // 3. Отрисовка улучшенной дачи слева (Стадии 2..5: от свежего ремонта до 2-этажной роскошной усадьбы!)
-      if (useUpgradedBg && tierImg) {
-        const cfg =
-          tierInfo.tier === 2
-            ? { hFrac: 0.66, botFrac: 0.77, xShift: -0.22 }
-            : tierInfo.tier === 3
-              ? { hFrac: 0.68, botFrac: 0.77, xShift: -0.22 }
-              : tierInfo.tier === 4
-                ? { hFrac: 0.76, botFrac: 0.77, xShift: -0.20 }
-                : { hFrac: 0.80, botFrac: 0.78, xShift: -0.19 };
-        const dh = bgRect.h * cfg.hFrac;
-        const dw = dh * (tierImg.naturalWidth / Math.max(1, tierImg.naturalHeight));
-        const dx = bgRect.x + dw * cfg.xShift;
-        const dy = bgRect.y + bgRect.h * cfg.botFrac - dh;
-
-        ctx.save();
-        if (dachaUpgradeFlash > 0) {
-          const glow = Math.min(1, dachaUpgradeFlash);
-          ctx.filter = `brightness(${(1 + glow * 0.35).toFixed(2)}) drop-shadow(0 0 ${Math.round(glow * 16)}px rgba(253, 224, 71, 0.9))`;
-        }
-        ctx.drawImage(tierImg, dx, dy, dw, dh);
-        ctx.filter = 'none';
-
-        // Тёплое мягкое сияние фонаря у крыльца (Стадия 2+) и золотого петушка (Стадия 5!)
-        const tGlow = 0.22 + Math.sin(performance.now() * 0.004) * 0.06;
-        ctx.fillStyle = `rgba(255, 220, 120, ${tGlow})`;
-        ctx.beginPath();
-        ctx.arc(bgRect.x + bgRect.w * 0.075, bgRect.y + bgRect.h * 0.56, bgRect.h * 0.045, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (tierInfo.tier >= 5) {
-          const glint = 0.35 + Math.sin(performance.now() * 0.007) * 0.25;
-          const rx = dx + dw * 0.635;
-          const ry = dy + dh * 0.055;
-          ctx.strokeStyle = `rgba(254, 240, 138, ${glint})`;
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(rx - 10, ry); ctx.lineTo(rx + 10, ry);
-          ctx.moveTo(rx, ry - 10); ctx.lineTo(rx, ry + 10);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
 
       // 4. 3 дачные постройки вдоль участка (Лавочка, Самовар, Пугало, Бочка, Мангал, Крыжовник)
       drawYardProps();
@@ -7814,6 +7866,16 @@
         state.wave = comfortableWave;
       }
       state.upgrades._v2bal = 1;
+      markDirty(false);
+    }
+
+    // Одноразовая переиндексация уровня Дачи под новую честную 5-этапную шкалу (чтобы не проскочить все этапы за секунду!)
+    if (!state.upgrades._v2dacha) {
+      const oldDachaLvl = getUpgradeLevel('dacha_lvl');
+      if (oldDachaLvl > 12) {
+        state.upgrades.dacha_lvl = Math.min(18, Math.max(8, Math.round(oldDachaLvl * 0.45)));
+      }
+      state.upgrades._v2dacha = 1;
       markDirty(false);
     }
 
