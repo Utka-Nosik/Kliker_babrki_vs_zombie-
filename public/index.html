@@ -136,6 +136,16 @@
         <span id="save-status" class="save-status">Сохранено</span>
       </div>
 
+      <button id="btn-gacha" class="btn-round btn-gacha" type="button" title="Гача: крутка пазлов за кристаллы">
+        <span class="btn-ico-slot" data-ico="gacha"></span>
+        <span id="gacha-badge" class="gacha-badge hidden">!</span>
+      </button>
+
+      <button id="btn-quests" class="btn-round btn-quests" type="button" title="Квесты и награды в кристаллах">
+        <span class="btn-ico-slot" data-ico="quest"></span>
+        <span id="quests-badge" class="quests-badge hidden">!</span>
+      </button>
+
       <button id="btn-almanac" class="btn-round btn-almanac" type="button" title="Зомби-альманах и награды в кристаллах">
         <span class="btn-ico-slot" data-ico="almanac"></span>
         <span id="almanac-badge" class="almanac-badge hidden">!</span>
@@ -306,6 +316,35 @@
         <button id="btn-close-slot" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
       </div>
       <div id="slot-modal-body" class="slot-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Окно Гачи: крутка пазлов для бабок за кристаллы -->
+  <div id="gacha-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="gacha-backdrop"></div>
+    <div class="modal-content shop-card gacha-modal-card">
+      <div class="wood-rivet tl"></div>
+      <div class="wood-rivet tr"></div>
+      <div class="modal-header">
+        <h2 class="modal-title-ico"><span data-ico="gacha"></span> Дачная Гача — Пазлы бабок</h2>
+        <button id="btn-close-gacha" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
+      </div>
+      <div id="gacha-body" class="gacha-body"></div>
+    </div>
+  </div>
+
+  <!-- Окно Квестов с наградами в кристаллах -->
+  <div id="quests-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="quests-backdrop"></div>
+    <div class="modal-content shop-card quests-modal-card">
+      <div class="wood-rivet tl"></div>
+      <div class="wood-rivet tr"></div>
+      <div class="modal-header">
+        <h2 class="modal-title-ico"><span data-ico="quest"></span> Дачные квесты</h2>
+        <button id="btn-close-quests" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
+      </div>
+      <div id="quests-summary" class="almanac-summary"></div>
+      <div id="quests-list" class="quests-list"></div>
     </div>
   </div>
 

@@ -514,6 +514,416 @@
   if (btnCloseAlmanac) btnCloseAlmanac.addEventListener('click', closeAlmanacModal);
   if (almanacBackdrop) almanacBackdrop.addEventListener('click', closeAlmanacModal);
 
+  // ===== Гача (крутка пазлов за кристаллы с гарантом!) и Квесты с кристаллами =====
+  const btnGacha = document.getElementById('btn-gacha');
+  const gachaBadge = document.getElementById('gacha-badge');
+  const gachaModal = document.getElementById('gacha-modal');
+  const gachaBackdrop = document.getElementById('gacha-backdrop');
+  const btnCloseGacha = document.getElementById('btn-close-gacha');
+  const gachaBody = document.getElementById('gacha-body');
+
+  const btnQuests = document.getElementById('btn-quests');
+  const questsBadge = document.getElementById('quests-badge');
+  const questsModal = document.getElementById('quests-modal');
+  const questsBackdrop = document.getElementById('quests-backdrop');
+  const btnCloseQuests = document.getElementById('btn-close-quests');
+  const questsSummary = document.getElementById('quests-summary');
+  const questsList = document.getElementById('quests-list');
+
+  const GACHA_COST_1 = 10;
+  const GACHA_COST_5 = 45;
+  const GACHA_PITY_MAX = 15;
+  let lastGachaDrops = [];
+
+  const RARITY_META = {
+    rare:      { label: 'Редкая',      cls: 'rarity-rare',      borderCls: 'rarity-border-rare',      dropCls: 'drop-rare',      puzzlesMin: 2, puzzlesMax: 4 },
+    epic:      { label: 'Эпическая',   cls: 'rarity-epic',      borderCls: 'rarity-border-epic',      dropCls: 'drop-epic',      puzzlesMin: 2, puzzlesMax: 3 },
+    legendary: { label: 'Легендарная', cls: 'rarity-legendary', borderCls: 'rarity-border-legendary', dropCls: 'drop-legendary', puzzlesMin: 1, puzzlesMax: 2 },
+  };
+
+  function getHeroPuzzles(heroId) {
+    return getUpgradeLevel(`pz_${heroId}`);
+  }
+
+  function addHeroPuzzles(heroId, amt) {
+    const val = Math.max(0, Math.floor(Number(amt) || 0));
+    if (val <= 0) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades[`pz_${heroId}`] = getHeroPuzzles(heroId) + val;
+  }
+
+  // Сколько пазлов нужно для улучшения бабки с lvl -> lvl+1 (найм на Ур.1 за монеты, а прокачка Ур.2+ требует золото + пазлы!)
+  function getHeroPuzzleReq(def, lvl) {
+    if (lvl <= 0) return 0;
+    const rar = (def && def.rarity) || 'rare';
+    if (rar === 'legendary') return Math.min(18, 1 + Math.floor(lvl / 3));
+    if (rar === 'epic') return Math.min(22, 1 + Math.floor(lvl / 2.5));
+    return Math.min(25, 1 + Math.floor(lvl / 2));
+  }
+
+  function canAffordHeroUpgrade(def, lvl) {
+    if (!def || lvl >= def.maxLevel) return false;
+    const cost = getHeroCost(def, lvl);
+    const pzReq = getHeroPuzzleReq(def, lvl);
+    return state.coins >= cost && getHeroPuzzles(def.id) >= pzReq;
+  }
+
+  function getGachaPity() {
+    return getUpgradeLevel('gacha_pity');
+  }
+
+  function getTotalGachaSpins() {
+    return getUpgradeLevel('gacha_spins');
+  }
+
+  function updateGachaBadge() {
+    if (!gachaBadge) return;
+    gachaBadge.classList.toggle('hidden', getCrystals() < GACHA_COST_1);
+  }
+
+  function rollSingleGacha(forceEpicOrBetter = false) {
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    let pity = getGachaPity() + 1;
+    let picked = null;
+    let isPityHit = false;
+
+    if (pity >= GACHA_PITY_MAX) {
+      picked = HERO_DEFS.find((h) => h.rarity === 'legendary') || HERO_DEFS[HERO_DEFS.length - 1];
+      pity = 0;
+      isPityHit = true;
+    } else {
+      const pool = forceEpicOrBetter
+        ? HERO_DEFS.filter((h) => h.rarity === 'epic' || h.rarity === 'legendary')
+        : HERO_DEFS;
+      const totalW = pool.reduce((s, h) => s + (h.gachaWeight || 10), 0);
+      let r = Math.random() * totalW;
+      picked = pool[0];
+      for (const h of pool) {
+        r -= h.gachaWeight || 10;
+        if (r <= 0) {
+          picked = h;
+          break;
+        }
+      }
+      if (picked.rarity === 'legendary') pity = 0;
+    }
+
+    state.upgrades.gacha_pity = pity;
+    state.upgrades.gacha_spins = getTotalGachaSpins() + 1;
+
+    const rMeta = RARITY_META[picked.rarity] || RARITY_META.rare;
+    const minP = isPityHit ? 3 : rMeta.puzzlesMin;
+    const maxP = isPityHit ? 3 : rMeta.puzzlesMax;
+    const amount = minP + Math.floor(Math.random() * (maxP - minP + 1));
+    addHeroPuzzles(picked.id, amount);
+
+    return {
+      hero: picked,
+      rarity: picked.rarity || 'rare',
+      amount,
+      isPityHit,
+    };
+  }
+
+  function performGachaPull(count) {
+    const cost = count === 5 ? GACHA_COST_5 : GACHA_COST_1;
+    if (getCrystals() < cost) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades.crystals = Math.max(0, getCrystals() - cost);
+
+    const drops = [];
+    for (let i = 0; i < count; i++) {
+      // В 5x крутке, если первые 4 были Редкими — 5-я гарантированно Эпическая или Легендарная!
+      const needGuarantee =
+        count === 5 && i === 4 && !drops.some((d) => d.rarity === 'epic' || d.rarity === 'legendary');
+      drops.push(rollSingleGacha(needGuarantee));
+    }
+    lastGachaDrops = drops;
+
+    const bestRarity = drops.some((d) => d.rarity === 'legendary')
+      ? 'legendary'
+      : drops.some((d) => d.rarity === 'epic')
+        ? 'epic'
+        : 'rare';
+    sfxGachaReveal(bestRarity);
+
+    updateHUD();
+    renderGachaModal();
+    if (!slotModal.classList.contains('hidden') && activeSlotIndex !== null) renderSlotModal(false);
+    if (!shopModal.classList.contains('hidden')) renderShop();
+    markDirty(true);
+  }
+
+  function renderGachaModal() {
+    if (!gachaBody) return;
+    const crystals = getCrystals();
+    const pity = getGachaPity();
+    const toLegend = Math.max(1, GACHA_PITY_MAX - pity);
+
+    gachaBody.innerHTML = '';
+
+    // 1. Шапка-баннер с балансом и гарантом
+    const banner = document.createElement('div');
+    banner.className = 'gacha-banner';
+    banner.innerHTML = `
+      <div>
+        <div class="gacha-banner-title">Рулетка пазлов бабок</div>
+        <div class="gacha-banner-sub">Собирай пазлы для улучшения уровня бабок! В 5x крутке — гарант Эпической или выше.</div>
+      </div>
+      <div class="gacha-pity-box">
+        <span class="almanac-summary-right">${ico('crystal')} ${formatNum(crystals)}</span>
+        <span class="gacha-pity-pill">До гаранта Легендарной: ${toLegend}</span>
+      </div>
+    `;
+    gachaBody.appendChild(banner);
+
+    // 2. Сцена выпавших карточек
+    const stage = document.createElement('div');
+    stage.className = 'gacha-results-stage';
+    if (lastGachaDrops.length === 0) {
+      stage.innerHTML = `
+        <div class="gacha-empty-hint">
+          <div style="width:42px;height:42px;">${ico('puzzle')}</div>
+          <div>Нажми на кнопку ниже, чтобы выбить пазлы для прокачки бабок!</div>
+          <div style="font-size:11.5px;opacity:0.85;">Кристаллы падают с зомби, боссов, из Зомби-альманаха и Квестов.</div>
+        </div>
+      `;
+    } else {
+      lastGachaDrops.forEach((drop, idx) => {
+        const rm = RARITY_META[drop.rarity] || RARITY_META.rare;
+        const card = document.createElement('div');
+        card.className = `gacha-drop-card ${rm.dropCls}`;
+        card.style.animationDelay = `${idx * 0.08}s`;
+        const totalPz = getHeroPuzzles(drop.hero.id);
+        card.innerHTML = `
+          <span class="rarity-pill ${rm.cls}">${drop.isPityHit ? 'ГАРАНТ!' : rm.label}</span>
+          <img src="${drop.hero.previewImg}" alt="${drop.hero.name}" />
+          <div class="gacha-drop-name">${drop.hero.name}</div>
+          <span class="gacha-drop-amt">${ico('puzzle')} +${drop.amount} (всего ${totalPz})</span>
+        `;
+        stage.appendChild(card);
+      });
+    }
+    gachaBody.appendChild(stage);
+
+    // 3. Кнопки крутки (1x и 5x со скидкой)
+    const actions = document.createElement('div');
+    actions.className = 'gacha-actions';
+
+    const btn1 = document.createElement('button');
+    btn1.type = 'button';
+    btn1.className = 'btn-gacha-pull pull-1';
+    btn1.disabled = crystals < GACHA_COST_1;
+    btn1.innerHTML = `
+      <span class="gacha-pull-main">Крутить x1</span>
+      <span class="gacha-pull-cost">${ico('crystal')} ${GACHA_COST_1} кристаллов</span>
+    `;
+    btn1.addEventListener('click', () => performGachaPull(1));
+
+    const btn5 = document.createElement('button');
+    btn5.type = 'button';
+    btn5.className = 'btn-gacha-pull pull-5';
+    btn5.disabled = crystals < GACHA_COST_5;
+    btn5.innerHTML = `
+      <span class="gacha-pull-main">Крутить x5 (Скидка!)</span>
+      <span class="gacha-pull-cost">${ico('crystal')} ${GACHA_COST_5} кристаллов</span>
+    `;
+    btn5.addEventListener('click', () => performGachaPull(5));
+
+    actions.appendChild(btn1);
+    actions.appendChild(btn5);
+    gachaBody.appendChild(actions);
+
+    // 4. Таблица шансов и твоих пазлов
+    const rates = document.createElement('div');
+    rates.className = 'gacha-rates-row';
+    for (const h of HERO_DEFS) {
+      const rm = RARITY_META[h.rarity] || RARITY_META.rare;
+      const chip = document.createElement('span');
+      chip.className = 'slot-stat-chip';
+      chip.innerHTML = `<span class="rarity-pill ${rm.cls}" style="padding:1px 6px;font-size:9px;">${rm.label[0]}</span> ${h.name.split(' ')[0]}: <strong>${getHeroPuzzles(h.id)}</strong> <span class="inline-ico">${ico('puzzle')}</span> (${h.gachaWeight}%)`;
+      rates.appendChild(chip);
+    }
+    gachaBody.appendChild(rates);
+  }
+
+  function openGachaModal() {
+    if (!gachaModal) return;
+    renderGachaModal();
+    gachaModal.classList.remove('hidden');
+  }
+
+  function closeGachaModal() {
+    if (!gachaModal) return;
+    gachaModal.classList.add('hidden');
+  }
+
+  if (btnGacha) btnGacha.addEventListener('click', openGachaModal);
+  if (btnCloseGacha) btnCloseGacha.addEventListener('click', closeGachaModal);
+  if (gachaBackdrop) gachaBackdrop.addEventListener('click', closeGachaModal);
+
+  // ===== Система Квестов с наградами в Кристаллах =====
+  const QUEST_DEFS = [
+    {
+      id: 'q_kills',
+      iconKey: 'skull',
+      title: 'Охотник на зомби',
+      desc: (t) => `Победи ${formatNum(t)} зомби на дачной дорожке`,
+      getValue: () => state.zombiesKilled || 0,
+      getTarget: (tier) => Math.round(25 * Math.pow(1.85, tier) + tier * 20),
+      getReward: (tier) => Math.min(25, 8 + tier * 2),
+    },
+    {
+      id: 'q_clicks',
+      iconKey: 'needles',
+      title: 'Бешеные спицы',
+      desc: (t) => `Сделай ${formatNum(t)} бросков спицами`,
+      getValue: () => state.totalClicks || 0,
+      getTarget: (tier) => Math.round(120 * Math.pow(1.9, tier) + tier * 80),
+      getReward: (tier) => Math.min(20, 6 + tier * 2),
+    },
+    {
+      id: 'q_wave',
+      iconKey: 'flag',
+      title: 'Покоритель волн',
+      desc: (t) => `Дойди до ${t}-й волны обороны`,
+      getValue: () => state.wave || 1,
+      getTarget: (tier) => (tier + 1) * 5,
+      getReward: (tier) => Math.min(35, 10 + tier * 3),
+    },
+    {
+      id: 'q_bosses',
+      iconKey: 'shield',
+      title: 'Охота на Боссов',
+      desc: (t) => `Победи ${formatNum(t)} боссов волн`,
+      getValue: () => getUpgradeLevel('bosses_killed'),
+      getTarget: (tier) => 1 + tier * 2 + Math.floor((tier * tier) / 3),
+      getReward: (tier) => Math.min(35, 12 + tier * 3),
+    },
+    {
+      id: 'q_dacha',
+      iconKey: 'house',
+      title: 'Прораб на даче',
+      desc: (t) => `Улучши Дачу до уровня ${t}`,
+      getValue: () => getDachaLevel() + 1,
+      getTarget: (tier) => [3, 7, 15, 25, 39, 50, 60][tier] || 60 + (tier - 6) * 10,
+      getReward: (tier) => Math.min(40, 10 + tier * 5),
+      maxTier: 7,
+    },
+    {
+      id: 'q_spins',
+      iconKey: 'gacha',
+      title: 'Удачливый крутильщик',
+      desc: (t) => `Сделай ${formatNum(t)} круток в Дачной Гаче`,
+      getValue: () => getTotalGachaSpins(),
+      getTarget: (tier) => Math.round(3 * Math.pow(1.85, tier) + tier * 4),
+      getReward: (tier) => Math.min(25, 10 + tier * 3),
+    },
+  ];
+
+  function getQuestTier(qId) {
+    return getUpgradeLevel(`qt_${qId}`);
+  }
+
+  function isQuestReady(q) {
+    const tier = getQuestTier(q.id);
+    if (q.maxTier && tier >= q.maxTier) return false;
+    return q.getValue() >= q.getTarget(tier);
+  }
+
+  function countReadyQuests() {
+    return QUEST_DEFS.filter((q) => isQuestReady(q)).length;
+  }
+
+  function updateQuestsBadge() {
+    if (!questsBadge) return;
+    const cnt = countReadyQuests();
+    questsBadge.textContent = cnt > 1 ? String(cnt) : '!';
+    questsBadge.classList.toggle('hidden', cnt <= 0);
+  }
+
+  function claimQuestReward(q) {
+    if (!isQuestReady(q)) return;
+    const tier = getQuestTier(q.id);
+    const reward = q.getReward(tier);
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades[`qt_${q.id}`] = tier + 1;
+    addCrystals(reward);
+    sfxCrystal();
+    updateQuestsBadge();
+    renderQuestsModal();
+  }
+
+  function renderQuestsModal() {
+    if (!questsList || !questsSummary) return;
+    const ready = countReadyQuests();
+    questsSummary.innerHTML = `
+      <span>Выполняй задания и забирай кристаллы для Гачи!${ready > 0 ? ` • Готово: <strong style="color:#86efac;">${ready}</strong>` : ''}</span>
+      <span class="almanac-summary-right">${ico('crystal')} ${formatNum(getCrystals())}</span>
+    `;
+    questsList.innerHTML = '';
+
+    // Готовые квесты показываем первыми сверху!
+    const sorted = [...QUEST_DEFS].sort((a, b) => (isQuestReady(b) ? 1 : 0) - (isQuestReady(a) ? 1 : 0));
+
+    for (const q of sorted) {
+      const tier = getQuestTier(q.id);
+      const isDoneAll = !!(q.maxTier && tier >= q.maxTier);
+      const target = isDoneAll ? q.getTarget(q.maxTier - 1) : q.getTarget(tier);
+      const val = q.getValue();
+      const pct = isDoneAll ? 100 : Math.max(0, Math.min(100, (val / Math.max(1, target)) * 100));
+      const reward = q.getReward(tier);
+      const canClaim = !isDoneAll && val >= target;
+
+      const card = document.createElement('div');
+      card.className = 'quest-card' + (canClaim ? ' is-ready' : '');
+      card.innerHTML = `
+        <div class="quest-left">
+          <div class="quest-ico-box">${ico(q.iconKey)}</div>
+          <div class="quest-info">
+            <div class="quest-title">${q.title} <span style="font-size:11px;color:#8c5a2b;">(Этап ${tier + 1})</span></div>
+            <div class="quest-desc">${isDoneAll ? 'Все этапы выполнены!' : q.desc(target)}</div>
+            <div class="quest-bar-track">
+              <div class="quest-bar-fill" style="width:${pct.toFixed(1)}%"></div>
+              <span class="quest-bar-txt">${isDoneAll ? 'ВЫПОЛНЕНО' : `${formatNum(Math.min(val, target))} / ${formatNum(target)}`}</span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-quest-claim';
+      if (isDoneAll) {
+        btn.textContent = 'Готово';
+        btn.disabled = true;
+      } else {
+        btn.innerHTML = canClaim
+          ? `Забрать +${reward} ${ico('crystal')}`
+          : `+${reward} ${ico('crystal')}`;
+        btn.disabled = !canClaim;
+        btn.addEventListener('click', () => claimQuestReward(q));
+      }
+      card.appendChild(btn);
+      questsList.appendChild(card);
+    }
+  }
+
+  function openQuestsModal() {
+    if (!questsModal) return;
+    renderQuestsModal();
+    questsModal.classList.remove('hidden');
+  }
+
+  function closeQuestsModal() {
+    if (!questsModal) return;
+    questsModal.classList.add('hidden');
+  }
+
+  if (btnQuests) btnQuests.addEventListener('click', openQuestsModal);
+  if (btnCloseQuests) btnCloseQuests.addEventListener('click', closeQuestsModal);
+  if (questsBackdrop) questsBackdrop.addEventListener('click', closeQuestsModal);
+
   function openConfirmModal({
     iconKey = 'shield',
     title = 'Подтверждение',
@@ -1261,6 +1671,36 @@
         g.connect(getSfxOut(ac));
         osc.start(t);
         osc.stop(t + 0.34);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  function sfxGachaReveal(rarity = 'rare') {
+    if (!allowSfx('gacha', 180)) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      const notes =
+        rarity === 'legendary'
+          ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+          : rarity === 'epic'
+            ? [440, 554.37, 659.25, 880, 1108.73]
+            : [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const t = now + idx * 0.065;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = rarity === 'legendary' ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(rarity === 'legendary' ? 0.24 : 0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        osc.connect(g);
+        g.connect(getSfxOut(ac));
+        osc.start(t);
+        osc.stop(t + 0.44);
       });
     } catch {
       // ignore
@@ -2118,6 +2558,8 @@
       id: 'hero_tatyana',
       code: 1,
       kind: 'buffer',
+      rarity: 'rare',
+      gachaWeight: 34,
       iconKey: 'coffee',
       name: 'Татьяна из кофе',
       role: 'Бафф урона + кофе-атака',
@@ -2138,6 +2580,8 @@
       id: 'hero_patriotka',
       code: 6,
       kind: 'artillery',
+      rarity: 'rare',
+      gachaWeight: 26,
       iconKey: 'rocket',
       name: 'Патриотка',
       role: 'Ракетный AOE-залп + поджог',
@@ -2158,6 +2602,8 @@
       id: 'hero_sova',
       code: 7,
       kind: 'owl',
+      rarity: 'epic',
+      gachaWeight: 13,
       iconKey: 'owl',
       name: 'Думала Сова',
       role: 'Сова уносит врагов',
@@ -2178,6 +2624,8 @@
       id: 'hero_antibiden',
       code: 8,
       kind: 'dollar',
+      rarity: 'epic',
+      gachaWeight: 18,
       iconKey: 'dollar',
       name: 'АнтиБайден',
       role: 'Огненный вихрь долларов',
@@ -2200,6 +2648,8 @@
       id: 'hero_furious',
       code: 9,
       kind: 'tank',
+      rarity: 'legendary',
+      gachaWeight: 9,
       iconKey: 'cane',
       name: 'Яростная бабка',
       role: 'Танк с тростью + Ярость',
@@ -2556,11 +3006,15 @@
     if (lvl >= def.maxLevel) return;
 
     const cost = getHeroCost(def, lvl);
-    if (state.coins < cost) return;
+    const pzReq = getHeroPuzzleReq(def, lvl);
+    if (state.coins < cost || getHeroPuzzles(heroId) < pzReq) return;
 
     state.coins -= cost;
     if (!state.upgrades || typeof state.upgrades !== 'object') {
       state.upgrades = {};
+    }
+    if (pzReq > 0) {
+      state.upgrades[`pz_${heroId}`] = Math.max(0, getHeroPuzzles(heroId) - pzReq);
     }
     state.upgrades[heroId] = lvl + 1;
 
@@ -2630,10 +3084,13 @@
       const placedIdx = findSlotOfHero(def.id);
       const isSelected = def.id === selectedHeroId;
       const isHere = placedIdx === slotIdx;
+      const rm = RARITY_META[def.rarity] || RARITY_META.rare;
+      const havePz = getHeroPuzzles(def.id);
+      const reqPz = getHeroPuzzleReq(def, lvl);
 
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'roster-card' + (isSelected ? ' selected' : '') + (isHere ? ' placed-here' : '');
+      card.className = 'roster-card ' + rm.borderCls + (isSelected ? ' selected' : '') + (isHere ? ' placed-here' : '');
 
       const thumbHtml = def.previewImg
         ? `<img src="${def.previewImg}" alt="${def.name}" />`
@@ -2650,9 +3107,14 @@
         tagHtml = `Ур.${lvl}`;
       }
 
+      const pzMiniHtml = lvl > 0 && lvl < def.maxLevel
+        ? `<span class="rarity-pill ${rm.cls}" style="font-size:9px;padding:1px 6px;margin-top:2px;">${rm.label} • ${havePz}/${reqPz}</span>`
+        : `<span class="rarity-pill ${rm.cls}" style="font-size:9px;padding:1px 6px;margin-top:2px;">${rm.label}</span>`;
+
       card.innerHTML = `
         <div class="roster-card-thumb">${thumbHtml}</div>
         <div class="roster-card-name">${def.name}</div>
+        ${pzMiniHtml}
         <span class="roster-card-tag${tagCls}">${tagHtml}</span>
       `;
 
@@ -2730,12 +3192,19 @@
       `;
     }
 
+    const rm = RARITY_META[def.rarity] || RARITY_META.rare;
+    const havePz = getHeroPuzzles(def.id);
+    const reqPz = getHeroPuzzleReq(def, lvl);
+    const pzChipCls = !isBought || isMax ? '' : havePz >= reqPz ? ' puzzle-chip-ok' : ' puzzle-chip-need';
+    const pzChipText = isBought && !isMax ? `Пазлы: ${havePz}/${reqPz}` : `Пазлы: ${havePz}`;
+
     showcase.innerHTML = `
       <div class="hero-model-stage">${modelHtml}</div>
       <div class="hero-details-col">
         <div class="hero-header-row">
           <h3><span class="inline-ico">${ico(def.iconKey || 'squad')}</span> ${def.name}</h3>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="rarity-pill ${rm.cls}">${rm.label}</span>
             <span class="shop-item-lvl">${isBought ? `Ур. ${lvl}/${def.maxLevel}` : def.role}</span>
             ${def.voiceAudio ? `<button type="button" id="btn-replay-dialog" class="btn-replay-voice"><span class="inline-ico">${ico('soundOn')}</span> Голос</button>` : ''}
           </div>
@@ -2744,6 +3213,7 @@
         <div class="hero-ability-desc">${def.desc}</div>
         <div class="slot-summary-stats">
           ${statsChipsHtml}
+          <span class="slot-stat-chip${pzChipCls}"><span class="inline-ico">${ico('puzzle')}</span> ${pzChipText}</span>
           <span class="slot-stat-chip"><span class="inline-ico">${ico('coin')}</span> ${formatNum(state.coins)}</span>
         </div>
       </div>
@@ -2788,11 +3258,23 @@
         upgBtn.textContent = 'МАКС. УРОВЕНЬ';
         upgBtn.disabled = true;
       } else {
-        upgBtn.innerHTML = `Улучшить до ур. ${lvl + 1} (${formatNum(cost)} <span class="inline-ico">${ico('coin')}</span>)`;
-        upgBtn.disabled = state.coins < cost;
+        upgBtn.innerHTML = `Улучшить до ур. ${lvl + 1} (${formatNum(cost)} <span class="inline-ico">${ico('coin')}</span> + ${reqPz} <span class="inline-ico">${ico('puzzle')}</span>)`;
+        upgBtn.disabled = !canAffordHeroUpgrade(def, lvl);
         upgBtn.addEventListener('click', () => buyOrUpgradeHero(def.id, isHere ? slotIdx : null));
       }
       actionsRow.appendChild(upgBtn);
+
+      if (!isMax && havePz < reqPz) {
+        const goGachaBtn = document.createElement('button');
+        goGachaBtn.type = 'button';
+        goGachaBtn.className = 'btn-go-gacha';
+        goGachaBtn.innerHTML = `<span class="inline-ico">${ico('gacha')}</span> В Гачу!`;
+        goGachaBtn.addEventListener('click', () => {
+          closeSlotModal();
+          openGachaModal();
+        });
+        actionsRow.appendChild(goGachaBtn);
+      }
 
       if (isHere) {
         const rmBtn = document.createElement('button');
@@ -2820,7 +3302,7 @@
     }
     for (const def of HERO_DEFS) {
       const lvl = getHeroLevel(def.id);
-      if (lvl < def.maxLevel && state.coins >= getHeroCost(def, lvl)) {
+      if (canAffordHeroUpgrade(def, lvl)) {
         return true;
       }
     }
@@ -3074,6 +3556,35 @@
       });
       waveRow.appendChild(goWaveBtn);
       shopItemsList.appendChild(waveRow);
+
+      // Тестовая выдача кристаллов для проверки Гачи и пазлов (строго для Bako!)
+      const cryRow = document.createElement('div');
+      cryRow.className = 'shop-item';
+      cryRow.style.borderColor = '#0284c7';
+      cryRow.style.background = 'linear-gradient(180deg, #f0f9ff, #bae6fd)';
+      cryRow.innerHTML = `
+        <div class="shop-item-icon-box">${ico('crystal')}</div>
+        <div class="shop-item-info">
+          <div class="shop-item-head">
+            <span class="shop-item-title">Тест: +500 Кристаллов</span>
+            <span class="shop-item-lvl">Сейчас ${formatNum(getCrystals())}</span>
+          </div>
+          <div class="shop-item-desc">Добавляет 500 кристаллов для теста Дачной Гачи, гаранта и прокачки пазлами.</div>
+        </div>
+      `;
+      const cryBtn = document.createElement('button');
+      cryBtn.type = 'button';
+      cryBtn.className = 'btn-buy';
+      cryBtn.textContent = '+500';
+      cryBtn.addEventListener('click', () => {
+        addCrystals(500);
+        sfxCrystal();
+        updateHUD();
+        renderShop();
+        markDirty(true);
+      });
+      cryRow.appendChild(cryBtn);
+      shopItemsList.appendChild(cryRow);
     }
 
     if (shopActiveTab === 'allies') {
@@ -3081,6 +3592,14 @@
         const lvl = getHeroLevel(def.id);
         const placedIdx = findSlotOfHero(def.id);
         const cost = getHeroCost(def, lvl);
+        const rm = RARITY_META[def.rarity] || RARITY_META.rare;
+        const havePz = getHeroPuzzles(def.id);
+        const reqPz = getHeroPuzzleReq(def, lvl);
+        const pzTag = lvl > 0 && lvl < def.maxLevel
+          ? ` • Пазлы ${havePz}/${reqPz}`
+          : havePz > 0
+            ? ` • Пазлы ${havePz}`
+            : '';
         const extraDesc =
           def.kind === 'buffer'
             ? (() => {
@@ -3118,8 +3637,8 @@
           <div class="shop-item-icon-box">${thumb}</div>
           <div class="shop-item-info">
             <div class="shop-item-head">
-              <span class="shop-item-title">${def.name}</span>
-              <span class="shop-item-lvl">${placedIdx !== -1 ? `Место #${placedIdx + 1} • Ур.${lvl}` : lvl > 0 ? `Ур. ${lvl}` : `${formatNum(cost)} монет`}</span>
+              <span class="shop-item-title">${def.name} <span class="rarity-pill ${rm.cls}" style="font-size:9px;padding:1px 6px;vertical-align:middle;">${rm.label}</span></span>
+              <span class="shop-item-lvl">${placedIdx !== -1 ? `Место #${placedIdx + 1} • Ур.${lvl}${pzTag}` : lvl > 0 ? `Ур. ${lvl}${pzTag}` : `${formatNum(cost)} монет${pzTag}`}</span>
             </div>
             <div class="shop-item-desc">${extraDesc}</div>
           </div>
@@ -3499,6 +4018,8 @@
       hudCrystals.textContent = formatNum(getCrystals());
     }
     updateAlmanacBadge();
+    updateGachaBadge();
+    updateQuestsBadge();
     const waveGoal = getZombiesPerWave(state.wave);
     hudWave.textContent = `${state.wave} (${Math.min(waveKills, waveGoal)}/${waveGoal})`;
     hudKills.textContent = formatNum(state.zombiesKilled);
@@ -3541,11 +4062,15 @@
     if (isGameOver || wavesStopped) return;
     wavesStopped = true;
 
-    // Собираем все лежащие на земле монетки, чтобы игрок ничего не потерял
+    // Собираем все лежащие на земле монетки и кристаллы, чтобы игрок ничего не потерял
     while (coins.length > 0) {
       const c = coins.pop();
-      state.coins += c.value;
-      state.totalCoinsEarned += c.value;
+      if (c.isCrystal) {
+        addCrystals(c.value);
+      } else {
+        state.coins += c.value;
+        state.totalCoinsEarned += c.value;
+      }
     }
 
     zombies = [];
@@ -4537,6 +5062,10 @@
 
     state.zombiesKilled += 1;
     recordZombieAlmanacKill(zombie);
+    if (zombie.isBoss) {
+      if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+      state.upgrades.bosses_killed = getUpgradeLevel('bosses_killed') + 1;
+    }
     if (!zombie.isSummoned) {
       waveKills += 1;
     }
@@ -4625,6 +5154,30 @@
       });
     }
 
+    // Редкое выпадение Кристаллов из зомби (100% с мега-босса Синяка, 65% с обычного босса, 4.5% с обычных зомби!)
+    let crystalDrop = 0;
+    if (zombie.type === 'sinyak') {
+      crystalDrop = 5;
+    } else if (zombie.isBoss) {
+      if (Math.random() < 0.65) crystalDrop = 2 + Math.floor(Math.random() * 2);
+    } else if (!zombie.isSummoned) {
+      if (Math.random() < 0.045) crystalDrop = 1;
+    }
+    if (crystalDrop > 0) {
+      coins.push({
+        x: zombie.x,
+        y: zombie.y - 12,
+        vx: (Math.random() - 0.5) * 140,
+        vy: -240 - Math.random() * 90,
+        groundY: zombie.y + (zombie.height || zombie.size) * 0.42,
+        value: crystalDrop,
+        age: 0,
+        magnet: false,
+        radius: 15,
+        isCrystal: true,
+      });
+    }
+
     sfxZombieDie();
     ensureZombies();
     updateHUD();
@@ -4632,6 +5185,24 @@
   }
 
   function collectCoin(coin) {
+    if (coin.isCrystal) {
+      addCrystals(coin.value);
+      floatingTexts.push({
+        x: coin.x,
+        y: coin.y - 12,
+        text: `+${formatNum(coin.value)} КРИСТАЛЛ!`,
+        color: '#7dd3fc',
+        size: 18,
+        vy: -65,
+        life: 1.15,
+        maxLife: 1.15,
+      });
+      sfxCrystal();
+      updateHUD();
+      markDirty(false);
+      return;
+    }
+
     state.coins += coin.value;
     state.totalCoinsEarned += coin.value;
 
@@ -5383,6 +5954,8 @@
       (slotModal && !slotModal.classList.contains('hidden')) ||
       (mailModal && !mailModal.classList.contains('hidden')) ||
       (almanacModal && !almanacModal.classList.contains('hidden')) ||
+      (gachaModal && !gachaModal.classList.contains('hidden')) ||
+      (questsModal && !questsModal.classList.contains('hidden')) ||
       (confirmModal && !confirmModal.classList.contains('hidden')) ||
       (rotateOverlay && !rotateOverlay.classList.contains('hidden'));
     if (isGameOver || isModalOpen) return;
@@ -6893,7 +7466,7 @@
       const rt = slotRuntime[i];
       const def = getSlotHero(i);
       const lvl = def ? getHeroLevel(def.id) : 0;
-      const canUpgrade = def && lvl < def.maxLevel && state.coins >= getHeroCost(def, lvl);
+      const canUpgrade = def && canAffordHeroUpgrade(def, lvl);
       const canBuyAny = !def && HERO_DEFS.some((h) => getHeroLevel(h.id) > 0 || state.coins >= getHeroCost(h, 0));
 
       // 1. Деревянная/золотая площадка-слот на земле
@@ -7976,6 +8549,60 @@
 
   function drawCoins() {
     for (const c of coins) {
+      if (c.isCrystal) {
+        const spinScale = Math.max(0.45, Math.abs(Math.cos(c.age * 5.2)));
+        const pulse = 1 + Math.sin(c.age * 9) * 0.08;
+        const r = (c.radius || 15) * pulse;
+        ctx.save();
+        ctx.translate(c.x, c.y);
+
+        // Голубое сияние вокруг кристалла
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 1.9);
+        glow.addColorStop(0, 'rgba(125, 211, 252, 0.72)');
+        glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!c.magnet) {
+          ctx.fillStyle = 'rgba(14, 30, 56, 0.32)';
+          ctx.beginPath();
+          ctx.ellipse(0, r + 3, r * 0.75, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.scale(spinScale, 1);
+        const cg = ctx.createLinearGradient(-r, -r, r, r);
+        cg.addColorStop(0, '#f0f9ff');
+        cg.addColorStop(0.35, '#7dd3fc');
+        cg.addColorStop(0.75, '#0ea5e9');
+        cg.addColorStop(1, '#0369a1');
+        ctx.fillStyle = cg;
+        ctx.strokeStyle = '#241206';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.18);
+        ctx.lineTo(r * 0.85, -r * 0.15);
+        ctx.lineTo(0, r * 1.15);
+        ctx.lineTo(-r * 0.85, -r * 0.15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Внутренняя грань и блик
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.05);
+        ctx.lineTo(r * 0.42, -r * 0.15);
+        ctx.lineTo(0, -r * 0.15);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+        continue;
+      }
+
       if (window.SPRITES.coin) {
         ctx.drawImage(window.SPRITES.coin, c.x - 14, c.y - 14, 28, 28);
         continue;
@@ -8747,6 +9374,8 @@
     closeConfirmModal();
     closeMailModal();
     closeAlmanacModal();
+    closeGachaModal();
+    closeQuestsModal();
     gameRunning = false;
     isGameOver = false;
     if (rafId) cancelAnimationFrame(rafId);
@@ -8823,6 +9452,13 @@
         state.upgrades.dacha_lvl = Math.min(18, Math.max(8, Math.round(oldDachaLvl * 0.45)));
       }
       state.upgrades._v2dacha = 1;
+      markDirty(false);
+    }
+
+    // Одноразовый приветственный подарок к выходу Дачной Гачи (+30 кристаллов на первые 3 крутки!)
+    if (!state.upgrades._v1gacha) {
+      state.upgrades.crystals = getCrystals() + 30;
+      state.upgrades._v1gacha = 1;
       markDirty(false);
     }
 
