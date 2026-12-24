@@ -757,6 +757,7 @@
   }
 
   function stopGachaAnim() {
+    stopAllGachaAudio();
     if (gachaAnimRafId) {
       cancelAnimationFrame(gachaAnimRafId);
       gachaAnimRafId = null;
@@ -1248,6 +1249,7 @@
             gachaAnimStage.style.boxShadow = '0 0 34px rgba(250, 204, 21, 0.95), inset 0 0 30px rgba(250, 204, 21, 0.4)';
           }
           // Фирменный голос выпавшей бабки при Эпик / Супер-Эпик / Легендарной!
+          stopHeroDialogue();
           if (gachaAnim.isHighRarity && gachaAnim.featuredDrop.hero.voiceAudio && soundMode !== 'muted') {
             try {
               const v = gachaAnim.featuredDrop.hero.voiceAudio;
@@ -1489,6 +1491,7 @@
     }
     const targetRev = gachaAnim.revealTime || 3.78;
     if (gachaAnim.t < targetRev) {
+      stopAllGachaAudio();
       gachaAnim.t = targetRev + 0.01;
     } else if (gachaAnim.drops.length > 1 && !gachaAnim.multiGridShown) {
       gachaAnim.multiGridShown = true;
@@ -2630,11 +2633,42 @@
     }
   }
 
+  let gachaSfxBus = null;
+
+  function getGachaSfxOut(ac) {
+    if (!gachaSfxBus) {
+      gachaSfxBus = ac.createGain();
+      gachaSfxBus.gain.setValueAtTime(1.0, ac.currentTime);
+      gachaSfxBus.connect(getSfxOut(ac));
+    }
+    return gachaSfxBus;
+  }
+
+  function stopAllGachaAudio() {
+    stopHeroDialogue();
+    if (gachaSfxBus && audioCtx) {
+      const oldBus = gachaSfxBus;
+      gachaSfxBus = null;
+      try {
+        const now = audioCtx.currentTime;
+        oldBus.gain.cancelScheduledValues(now);
+        oldBus.gain.setValueAtTime(oldBus.gain.value, now);
+        oldBus.gain.linearRampToValueAtTime(0.0001, now + 0.035);
+        setTimeout(() => {
+          try { oldBus.disconnect(); } catch { /* ignore */ }
+        }, 60);
+      } catch {
+        try { oldBus.disconnect(); } catch { /* ignore */ }
+      }
+    }
+  }
+
   function sfxGachaCatPlay(isHighRarity = false) {
     const ac = ensureAudio();
     if (!ac) return;
     try {
       const now = ac.currentTime;
+      const out = getGachaSfxOut(ac);
       // Милый игривый «мяу-перезвон» кошки, играющей с клубком
       const osc = ac.createOscillator();
       const g = ac.createGain();
@@ -2646,7 +2680,7 @@
       g.gain.linearRampToValueAtTime(0.16, now + 0.05);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
       osc.connect(g);
-      g.connect(getSfxOut(ac));
+      g.connect(out);
       osc.start(now);
       osc.stop(now + 0.34);
 
@@ -2661,7 +2695,7 @@
           g2.gain.setValueAtTime(0.13, t);
           g2.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
           o2.connect(g2);
-          g2.connect(getSfxOut(ac));
+          g2.connect(out);
           o2.start(t);
           o2.stop(t + 0.32);
         });
@@ -2676,6 +2710,7 @@
     if (!ac) return;
     try {
       const now = ac.currentTime;
+      const out = getGachaSfxOut(ac);
       // Мягкий «шлёп!» лапки + восходящий свист летящего клубка в дверной проём
       const pop = ac.createOscillator();
       const gp = ac.createGain();
@@ -2685,7 +2720,7 @@
       gp.gain.setValueAtTime(0.22, now);
       gp.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       pop.connect(gp);
-      gp.connect(getSfxOut(ac));
+      gp.connect(out);
       pop.start(now);
       pop.stop(now + 0.14);
 
@@ -2698,7 +2733,7 @@
       gw.gain.linearRampToValueAtTime(0.14, now + 0.18);
       gw.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
       whoosh.connect(gw);
-      gw.connect(getSfxOut(ac));
+      gw.connect(out);
       whoosh.start(now + 0.05);
       whoosh.stop(now + 0.58);
     } catch {
@@ -2711,6 +2746,7 @@
     if (!ac) return;
     try {
       const now = ac.currentTime;
+      const out = getGachaSfxOut(ac);
       const isLeg = rarity === 'legendary' || rarity === 'ancient';
       const isSuper = rarity === 'super_epic';
       const high = isLeg || isSuper || rarity === 'epic';
@@ -2725,7 +2761,7 @@
       gb.gain.setValueAtTime(isLeg ? 0.38 : high ? 0.3 : 0.22, now);
       gb.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
       boom.connect(gb);
-      gb.connect(getSfxOut(ac));
+      gb.connect(out);
       boom.start(now);
       boom.stop(now + 0.65);
 
@@ -2739,7 +2775,7 @@
       gs.gain.linearRampToValueAtTime(isLeg ? 0.14 : high ? 0.11 : 0.08, now + dur * 0.92);
       gs.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.05);
       sweep.connect(gs);
-      gs.connect(getSfxOut(ac));
+      gs.connect(out);
       sweep.start(now + 0.1);
       sweep.stop(now + dur + 0.08);
     } catch {
@@ -2752,6 +2788,7 @@
     if (!ac) return;
     try {
       const now = ac.currentTime;
+      const out = getGachaSfxOut(ac);
       // Яркий хрустально-розовый прорыв Супер-Эпика!
       [659.25, 987.77, 1318.51, 1975.53].forEach((freq, i) => {
         const t = now + i * 0.045;
@@ -2762,7 +2799,7 @@
         g.gain.setValueAtTime(0.22, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
         osc.connect(g);
-        g.connect(getSfxOut(ac));
+        g.connect(out);
         osc.start(t);
         osc.stop(t + 0.45);
       });
@@ -2776,6 +2813,7 @@
     if (!ac) return;
     try {
       const now = ac.currentTime;
+      const out = getGachaSfxOut(ac);
       // Треск золотой молнии + низкий раскат грома во время легендарного землетрясения!
       const len = Math.floor(ac.sampleRate * 0.14);
       const buf = ac.createBuffer(1, len, ac.sampleRate);
@@ -2794,7 +2832,7 @@
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       src.connect(bp);
       bp.connect(g);
-      g.connect(getSfxOut(ac));
+      g.connect(out);
       src.start(now);
 
       const sub = ac.createOscillator();
@@ -2805,7 +2843,7 @@
       gs.gain.setValueAtTime(0.16 + intensity * 0.12, now);
       gs.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
       sub.connect(gs);
-      gs.connect(getSfxOut(ac));
+      gs.connect(out);
       sub.start(now);
       sub.stop(now + 0.22);
     } catch {
@@ -2819,6 +2857,7 @@
     if (!ac) return;
     try {
       const now = ac.currentTime;
+      const out = getGachaSfxOut(ac);
       const isLeg = rarity === 'legendary' || rarity === 'ancient';
       if (isLeg) {
         // Грандиозный басовый удар суперновой!
@@ -2830,7 +2869,7 @@
         gs.gain.setValueAtTime(0.38, now);
         gs.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
         sub.connect(gs);
-        gs.connect(getSfxOut(ac));
+        gs.connect(out);
         sub.start(now);
         sub.stop(now + 0.75);
       }
@@ -2851,7 +2890,7 @@
         g.gain.setValueAtTime(isLeg ? 0.27 : 0.19, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + (isLeg ? 0.75 : 0.55));
         osc.connect(g);
-        g.connect(getSfxOut(ac));
+        g.connect(out);
         osc.start(t);
         osc.stop(t + (isLeg ? 0.78 : 0.58));
       });
