@@ -331,8 +331,8 @@
         floatingTexts.push({
           x: Math.max(150, Math.min(viewW - 150, zombie.x)),
           y: Math.max(96, zombie.y - (zombie.height || 90) * 0.68),
-          text: `АЛЬМАНАХ: ${entry.name.toUpperCase()} (+${entry.rewardCrystals} КР.)`,
-          color: '#7dd3fc',
+          text: `АЛЬМАНАХ: ${entry.name.toUpperCase()} (+${entry.rewardCrystals} КЛ.)`,
+          color: '#fde047',
           size: 18,
           vy: -38,
           life: 1.9,
@@ -359,7 +359,7 @@
     const readyCount = ZOMBIE_ALMANAC.filter((z) => isZombieSeen(z.type) && !isZombieClaimed(z.type)).length;
 
     almanacSummary.innerHTML = `
-      <span>Изучено видов: <strong>${discoveredCount} / ${ZOMBIE_ALMANAC.length}</strong>${readyCount > 0 ? ` • Готово наград: <strong style="color:#7dd3fc;">${readyCount}</strong>` : ''}</span>
+      <span>Изучено видов: <strong>${discoveredCount} / ${ZOMBIE_ALMANAC.length}</strong>${readyCount > 0 ? ` • Готово наград: <strong style="color:#fde047;">${readyCount}</strong>` : ''}</span>
       <span class="almanac-summary-right">${ico('crystal')} ${formatNum(getCrystals())}</span>
     `;
 
@@ -434,7 +434,7 @@
           </div>
           <div class="almanac-power-box">
             <span class="almanac-power-label">Досье закрыто</span><br/>
-            Победи этого вида зомби хотя бы один раз в бою, чтобы открыть его характеристики, силу и получить награду <strong>+${cur.rewardCrystals} кристаллов</strong>!
+            Победи этого вида зомби хотя бы один раз в бою, чтобы открыть его характеристики, силу и получить награду <strong>+${cur.rewardCrystals} золотых клубков</strong>!
           </div>
           <div class="slot-summary-stats">
             <span class="slot-stat-chip"><span class="inline-ico">${ico('crystal')}</span> Награда: +${cur.rewardCrystals}</span>
@@ -454,7 +454,7 @@
           </div>
           <div class="almanac-power-box">
             <span class="almanac-power-label">Новый вид побеждён!</span><br/>
-            Открой досье этого зомби, чтобы узнать его точную силу и забрать <strong>+${cur.rewardCrystals} кристаллов</strong> для будущих круток скинов и редких бабок!
+            Открой досье этого зомби, чтобы узнать его точную силу и забрать <strong>+${cur.rewardCrystals} золотых клубков</strong> для Дачной Гачи и будущих скинов!
           </div>
           <div class="slot-summary-stats">
             <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> Побеждено: ${formatNum(kills)}</span>
@@ -685,7 +685,7 @@
         <div class="gacha-empty-hint">
           <div style="width:42px;height:42px;">${ico('puzzle')}</div>
           <div>Нажми на кнопку ниже, чтобы выбить пазлы для прокачки бабок!</div>
-          <div style="font-size:11.5px;opacity:0.85;">Кристаллы падают с зомби, боссов, из Зомби-альманаха и Квестов.</div>
+          <div style="font-size:11.5px;opacity:0.85;">Золотые клубки падают с зомби, боссов, из Зомби-альманаха и Квестов.</div>
         </div>
       `;
     } else {
@@ -716,7 +716,7 @@
     btn1.disabled = crystals < GACHA_COST_1;
     btn1.innerHTML = `
       <span class="gacha-pull-main">Крутить x1</span>
-      <span class="gacha-pull-cost">${ico('crystal')} ${GACHA_COST_1} кристаллов</span>
+      <span class="gacha-pull-cost">${ico('crystal')} ${GACHA_COST_1} клубков</span>
     `;
     btn1.addEventListener('click', () => performGachaPull(1));
 
@@ -726,7 +726,7 @@
     btn5.disabled = crystals < GACHA_COST_5;
     btn5.innerHTML = `
       <span class="gacha-pull-main">Крутить x5 (Скидка!)</span>
-      <span class="gacha-pull-cost">${ico('crystal')} ${GACHA_COST_5} кристаллов</span>
+      <span class="gacha-pull-cost">${ico('crystal')} ${GACHA_COST_5} клубков</span>
     `;
     btn5.addEventListener('click', () => performGachaPull(5));
 
@@ -858,7 +858,7 @@
     if (!questsList || !questsSummary) return;
     const ready = countReadyQuests();
     questsSummary.innerHTML = `
-      <span>Выполняй задания и забирай кристаллы для Гачи!${ready > 0 ? ` • Готово: <strong style="color:#86efac;">${ready}</strong>` : ''}</span>
+      <span>Выполняй задания и забирай золотые клубки для Гачи!${ready > 0 ? ` • Готово: <strong style="color:#86efac;">${ready}</strong>` : ''}</span>
       <span class="almanac-summary-right">${ico('crystal')} ${formatNum(getCrystals())}</span>
     `;
     questsList.innerHTML = '';
@@ -3557,19 +3557,19 @@
       waveRow.appendChild(goWaveBtn);
       shopItemsList.appendChild(waveRow);
 
-      // Тестовая выдача кристаллов для проверки Гачи и пазлов (строго для Bako!)
+      // Тестовая выдача золотых клубков для проверки Гачи и пазлов (строго для Bako!)
       const cryRow = document.createElement('div');
       cryRow.className = 'shop-item';
-      cryRow.style.borderColor = '#0284c7';
-      cryRow.style.background = 'linear-gradient(180deg, #f0f9ff, #bae6fd)';
+      cryRow.style.borderColor = '#d97706';
+      cryRow.style.background = 'linear-gradient(180deg, #fffbeb, #fde68a)';
       cryRow.innerHTML = `
         <div class="shop-item-icon-box">${ico('crystal')}</div>
         <div class="shop-item-info">
           <div class="shop-item-head">
-            <span class="shop-item-title">Тест: +500 Кристаллов</span>
+            <span class="shop-item-title">Тест: +500 Золотых клубков</span>
             <span class="shop-item-lvl">Сейчас ${formatNum(getCrystals())}</span>
           </div>
-          <div class="shop-item-desc">Добавляет 500 кристаллов для теста Дачной Гачи, гаранта и прокачки пазлами.</div>
+          <div class="shop-item-desc">Добавляет 500 золотых клубков для теста Дачной Гачи, гаранта и прокачки пазлами.</div>
         </div>
       `;
       const cryBtn = document.createElement('button');
@@ -5187,15 +5187,16 @@
   function collectCoin(coin) {
     if (coin.isCrystal) {
       addCrystals(coin.value);
+      const yarnWord = coin.value === 1 ? 'ЗОЛОТОЙ КЛУБОК' : coin.value < 5 ? 'ЗОЛОТЫХ КЛУБКА' : 'ЗОЛОТЫХ КЛУБКОВ';
       floatingTexts.push({
         x: coin.x,
         y: coin.y - 12,
-        text: `+${formatNum(coin.value)} КРИСТАЛЛ!`,
-        color: '#7dd3fc',
+        text: `+${formatNum(coin.value)} ${yarnWord}!`,
+        color: '#fde047',
         size: 18,
         vy: -65,
-        life: 1.15,
-        maxLife: 1.15,
+        life: 1.2,
+        maxLife: 1.2,
       });
       sfxCrystal();
       updateHUD();
@@ -8550,53 +8551,69 @@
   function drawCoins() {
     for (const c of coins) {
       if (c.isCrystal) {
-        const spinScale = Math.max(0.45, Math.abs(Math.cos(c.age * 5.2)));
-        const pulse = 1 + Math.sin(c.age * 9) * 0.08;
+        const pulse = 1 + Math.sin(c.age * 8.5) * 0.08;
         const r = (c.radius || 15) * pulse;
+        const rollAngle = c.age * 3.8;
         ctx.save();
         ctx.translate(c.x, c.y);
 
-        // Голубое сияние вокруг кристалла
-        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 1.9);
-        glow.addColorStop(0, 'rgba(125, 211, 252, 0.72)');
-        glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        // Тёплое золотисто-пурпурное сияние вокруг Золотого клубка
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 2.0);
+        glow.addColorStop(0, 'rgba(253, 224, 71, 0.85)');
+        glow.addColorStop(0.55, 'rgba(245, 158, 11, 0.35)');
+        glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 2.0, 0, Math.PI * 2);
         ctx.fill();
 
         if (!c.magnet) {
-          ctx.fillStyle = 'rgba(14, 30, 56, 0.32)';
+          ctx.fillStyle = 'rgba(36, 18, 6, 0.34)';
           ctx.beginPath();
-          ctx.ellipse(0, r + 3, r * 0.75, 4, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, r + 3, r * 0.85, 4, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        ctx.scale(spinScale, 1);
-        const cg = ctx.createLinearGradient(-r, -r, r, r);
-        cg.addColorStop(0, '#f0f9ff');
-        cg.addColorStop(0.35, '#7dd3fc');
-        cg.addColorStop(0.75, '#0ea5e9');
-        cg.addColorStop(1, '#0369a1');
-        ctx.fillStyle = cg;
+        // Развевающийся золотой хвостик нити
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(r * 0.65, r * 0.5);
+        ctx.quadraticCurveTo(r * 1.18, r * 0.72 + Math.sin(c.age * 11) * 3, r * 1.38, r * 0.18);
+        ctx.stroke();
+
+        // Сам вращающийся Золотой клубок пряжи
+        ctx.rotate(rollAngle);
+        const yg = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 2, 0, 0, r);
+        yg.addColorStop(0, '#fffbeb');
+        yg.addColorStop(0.45, '#ffd43b');
+        yg.addColorStop(1, '#d97706');
+        ctx.fillStyle = yg;
         ctx.strokeStyle = '#241206';
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(0, -r * 1.18);
-        ctx.lineTo(r * 0.85, -r * 0.15);
-        ctx.lineTo(0, r * 1.15);
-        ctx.lineTo(-r * 0.85, -r * 0.15);
-        ctx.closePath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        // Внутренняя грань и блик
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        // Рисованные витки нитей на клубке
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
-        ctx.moveTo(0, -r * 1.05);
-        ctx.lineTo(r * 0.42, -r * 0.15);
-        ctx.lineTo(0, -r * 0.15);
-        ctx.closePath();
+        ctx.arc(0, r * 0.55, r * 0.88, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.55, r * 0.88, Math.PI * 0.15, Math.PI * 0.85);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-r * 0.52, 0, r * 0.82, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.stroke();
+
+        // Блик-искорка
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-r * 0.32, -r * 0.32, 2.6, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();
