@@ -131,6 +131,11 @@
         <span id="save-status" class="save-status">Сохранено</span>
       </div>
 
+      <button id="btn-mail" class="btn-round btn-mail" type="button" title="Письмо: список обновлений">
+        <span class="btn-ico-slot" data-ico="mail"></span>
+        <span id="mail-badge" class="mail-badge hidden">!</span>
+      </button>
+
       <button id="btn-wave-toggle" class="btn-wave-stop" type="button" title="Остановить или запустить волны">
         <span class="btn-ico-slot" data-ico="pause"></span>
         <span class="btn-txt">Стоп</span>
@@ -294,6 +299,20 @@
     </div>
   </div>
 
+  <!-- Окно писем и истории обновлений (патчноуты для игроков) -->
+  <div id="mail-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="mail-backdrop"></div>
+    <div class="modal-content shop-card mail-modal-card">
+      <div class="wood-rivet tl"></div>
+      <div class="wood-rivet tr"></div>
+      <div class="modal-header">
+        <h2 class="modal-title-ico"><span data-ico="mail"></span> Письма и обновления</h2>
+        <button id="btn-close-mail" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
+      </div>
+      <div id="mail-patches-list" class="mail-patches-list"></div>
+    </div>
+  </div>
+
   <!-- Современное игровое окно подтверждения (Стоп волн / Выход из аккаунта) -->
   <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" id="confirm-backdrop"></div>
@@ -316,6 +335,7 @@
 
   <script src="/js/icons.js"></script>
   <script src="/js/sprites.js"></script>
+  <script src="/js/changelog.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/game.js"></script>
 </body>

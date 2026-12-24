@@ -89,6 +89,88 @@
   const btnConfirmOk = document.getElementById('btn-confirm-ok');
   let pendingConfirmAction = null;
 
+  // Письмо со списком обновлений (патчноуты для игроков)
+  const btnMail = document.getElementById('btn-mail');
+  const mailBadge = document.getElementById('mail-badge');
+  const mailModal = document.getElementById('mail-modal');
+  const mailBackdrop = document.getElementById('mail-backdrop');
+  const btnCloseMail = document.getElementById('btn-close-mail');
+  const mailPatchesList = document.getElementById('mail-patches-list');
+  const MAIL_READ_STORAGE_KEY = 'babki_last_read_patch';
+
+  function updateMailBadge() {
+    if (!mailBadge) return;
+    const patches = Array.isArray(window.GAME_PATCHES) ? window.GAME_PATCHES : [];
+    const latestVer = patches.length > 0 ? patches[0].version : '';
+    let lastRead = '';
+    try {
+      lastRead = localStorage.getItem(MAIL_READ_STORAGE_KEY) || '';
+    } catch {
+      lastRead = '';
+    }
+    const hasUnread = !!latestVer && latestVer !== lastRead;
+    mailBadge.classList.toggle('hidden', !hasUnread);
+  }
+
+  function renderMailPatches() {
+    if (!mailPatchesList) return;
+    mailPatchesList.innerHTML = '';
+    const patches = Array.isArray(window.GAME_PATCHES) ? window.GAME_PATCHES : [];
+    patches.forEach((patch, idx) => {
+      const card = document.createElement('div');
+      card.className = 'patch-card' + (idx === 0 ? ' is-latest' : '');
+
+      const itemsHtml = (patch.items || [])
+        .map((it) => {
+          const tagCls =
+            it.kind === 'balance'
+              ? 'patch-tag-balance'
+              : it.kind === 'improve'
+                ? 'patch-tag-improve'
+                : 'patch-tag-new';
+          return `<li class="patch-item"><span class="patch-tag ${tagCls}">${it.tag || 'НОВОЕ'}</span><span>${it.text}</span></li>`;
+        })
+        .join('');
+
+      card.innerHTML = `
+        <div class="patch-card-head">
+          <div class="patch-version-group">
+            <span class="patch-ver-pill">${patch.version}</span>
+            ${idx === 0 ? '<span class="patch-new-ribbon">НОВЫЙ</span>' : ''}
+          </div>
+          <span class="patch-title">${patch.title || ''}</span>
+        </div>
+        <ul class="patch-items">${itemsHtml}</ul>
+      `;
+      mailPatchesList.appendChild(card);
+    });
+  }
+
+  function openMailModal() {
+    if (!mailModal) return;
+    renderMailPatches();
+    mailModal.classList.remove('hidden');
+    const patches = Array.isArray(window.GAME_PATCHES) ? window.GAME_PATCHES : [];
+    if (patches.length > 0) {
+      try {
+        localStorage.setItem(MAIL_READ_STORAGE_KEY, patches[0].version);
+      } catch {
+        // ignore
+      }
+    }
+    updateMailBadge();
+  }
+
+  function closeMailModal() {
+    if (!mailModal) return;
+    mailModal.classList.add('hidden');
+  }
+
+  if (btnMail) btnMail.addEventListener('click', openMailModal);
+  if (btnCloseMail) btnCloseMail.addEventListener('click', closeMailModal);
+  if (mailBackdrop) mailBackdrop.addEventListener('click', closeMailModal);
+  updateMailBadge();
+
   function openConfirmModal({
     iconKey = 'shield',
     title = 'Подтверждение',
@@ -4680,6 +4762,7 @@
     const isModalOpen =
       !shopModal.classList.contains('hidden') ||
       (slotModal && !slotModal.classList.contains('hidden')) ||
+      (mailModal && !mailModal.classList.contains('hidden')) ||
       (confirmModal && !confirmModal.classList.contains('hidden')) ||
       (rotateOverlay && !rotateOverlay.classList.contains('hidden'));
     if (isGameOver || isModalOpen) return;
@@ -7939,6 +8022,7 @@
     stopAllBattleVoices();
     stopHeroDialogue();
     closeConfirmModal();
+    closeMailModal();
     gameRunning = false;
     isGameOver = false;
     if (rafId) cancelAnimationFrame(rafId);
