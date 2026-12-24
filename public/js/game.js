@@ -2629,6 +2629,83 @@
       });
       sinyakRow.appendChild(sinyakBtn);
       shopItemsList.appendChild(sinyakRow);
+
+      // Выбор любой волны для тестирования боссов и баланса (строго для Bako!)
+      const jumpToWave = (targetW) => {
+        const w = Math.max(1, Math.min(500, Math.floor(Number(targetW) || 1)));
+        state.wave = w;
+        waveKills = 0;
+        bossSpawnedForWave = false;
+        zombies = [];
+        needles = [];
+        enemyProjectiles = [];
+        rockets = [];
+        explosions = [];
+        owls = [];
+        dollarBills = [];
+        stolenFx = [];
+        granny.hp = granny.maxHp;
+        granny.stunTimer = 0;
+        slotRuntime.forEach((rt) => {
+          rt.stunTimer = 0;
+          rt.tank = null;
+        });
+        if (wavesStopped) {
+          wavesStopped = false;
+          updateWaveToggleUI();
+        }
+        ensureZombies();
+        floatingTexts.push({
+          x: viewW * 0.5,
+          y: viewH * 0.25,
+          text: `ПЕРЕХОД НА ВОЛНУ ${w}!`,
+          color: '#fde047',
+          size: 24,
+          vy: -32,
+          life: 1.5,
+          maxLife: 1.5,
+        });
+        updateHUD();
+        markDirty(true);
+        closeShop();
+      };
+
+      const waveRow = document.createElement('div');
+      waveRow.className = 'shop-item';
+      waveRow.style.borderColor = '#2563eb';
+      waveRow.style.background = 'linear-gradient(180deg, #eff6ff, #dbeafe)';
+      waveRow.innerHTML = `
+        <div class="shop-item-icon-box">${ico('flag')}</div>
+        <div class="shop-item-info">
+          <div class="shop-item-head">
+            <span class="shop-item-title">Тест: Выбор волны</span>
+            <span class="shop-item-lvl">Сейчас ${state.wave}</span>
+          </div>
+          <div class="shop-item-desc" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            <input id="bako-wave-input" type="number" min="1" max="500" value="${state.wave}"
+              style="width:68px;padding:4px 8px;border:2px solid #241206;border-radius:8px;font-weight:900;font-size:13px;background:#fff;color:#241206;" />
+            <button type="button" class="bako-wave-preset" data-w="1" style="padding:4px 8px;border:2px solid #241206;border-radius:7px;background:#fef3c7;color:#241206;font-weight:900;font-size:11.5px;cursor:pointer;">1</button>
+            <button type="button" class="bako-wave-preset" data-w="20" style="padding:4px 8px;border:2px solid #241206;border-radius:7px;background:#fbcfe8;color:#241206;font-weight:900;font-size:11.5px;cursor:pointer;">20</button>
+            <button type="button" class="bako-wave-preset" data-w="40" style="padding:4px 8px;border:2px solid #241206;border-radius:7px;background:#fbcfe8;color:#241206;font-weight:900;font-size:11.5px;cursor:pointer;">40</button>
+            <button type="button" class="bako-wave-preset" data-w="60" style="padding:4px 8px;border:2px solid #241206;border-radius:7px;background:#fde68a;color:#241206;font-weight:900;font-size:11.5px;cursor:pointer;">60</button>
+          </div>
+        </div>
+      `;
+      const waveInput = waveRow.querySelector('#bako-wave-input');
+      waveRow.querySelectorAll('.bako-wave-preset').forEach((pBtn) => {
+        pBtn.addEventListener('click', () => {
+          jumpToWave(Number(pBtn.dataset.w));
+        });
+      });
+      const goWaveBtn = document.createElement('button');
+      goWaveBtn.type = 'button';
+      goWaveBtn.className = 'btn-buy';
+      goWaveBtn.textContent = 'Перейти';
+      goWaveBtn.addEventListener('click', () => {
+        jumpToWave(waveInput ? waveInput.value : state.wave);
+      });
+      waveRow.appendChild(goWaveBtn);
+      shopItemsList.appendChild(waveRow);
     }
 
     if (shopActiveTab === 'allies') {
