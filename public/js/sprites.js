@@ -66,6 +66,8 @@ window.SPRITE_PATHS = {
     diva: '/assets/zombie-diva.png',
     deputy: '/assets/zombie-deputy.png',
     guard: '/assets/zombie-guard.png',
+    sinyak: '/assets/zombie-sinyak.png',
+    sinyakSlam: '/assets/zombie-sinyak-slam.png',
   },
   zombieRigs: {
     doctor: {
@@ -97,6 +99,11 @@ window.SPRITE_PATHS = {
       torso: '/assets/zombie-guard-torso.png',
       legL: '/assets/zombie-guard-leg-l.png',
       legR: '/assets/zombie-guard-leg-r.png',
+    },
+    sinyak: {
+      torso: '/assets/zombie-sinyak-torso.png',
+      legL: '/assets/zombie-sinyak-leg-l.png',
+      legR: '/assets/zombie-sinyak-leg-r.png',
     },
   },
   needle: null,
@@ -136,6 +143,7 @@ window.ZOMBIE_RIG_META = {
   diva:       { pivL: [0.51, 0.70], pivR: [0.65, 0.70], strideAmp: 0.35, stepRate: 0.122, liftPx: 0.026, torsoTilt: 0.052 },
   deputy:     { pivL: [0.50, 0.66], pivR: [0.62, 0.68], strideAmp: 0.34, stepRate: 0.108, liftPx: 0.024, torsoTilt: 0.050 },
   guard:      { pivL: [0.53, 0.65], pivR: [0.65, 0.66], strideAmp: 0.40, stepRate: 0.132, liftPx: 0.028, torsoTilt: 0.058 },
+  sinyak:     { pivL: [0.46, 0.72], pivR: [0.57, 0.72], strideAmp: 0.28, stepRate: 0.088, liftPx: 0.022, torsoTilt: 0.045 },
 };
 
 window.SPRITES = {
@@ -171,6 +179,8 @@ window.SPRITES = {
     diva: null,
     deputy: null,
     guard: null,
+    sinyak: null,
+    sinyakSlam: null,
   },
   zombieRigs: {
     doctor: { torso: null, legL: null, legR: null },
@@ -179,6 +189,7 @@ window.SPRITES = {
     diva: { torso: null, legL: null, legR: null },
     deputy: { torso: null, legL: null, legR: null },
     guard: { torso: null, legL: null, legR: null },
+    sinyak: { torso: null, legL: null, legR: null },
   },
   needle: null,
   coin: null,

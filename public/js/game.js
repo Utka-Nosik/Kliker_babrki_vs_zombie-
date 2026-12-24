@@ -858,6 +858,47 @@
     }
   }
 
+  function sfxButtSlam() {
+    if (!allowSfx('buttslam', 300)) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      // 1. Тяжеленный басовый ШЛЁП-ЗЕМЛЕТРЯСЕНИЕ по земле!
+      const sub = ac.createOscillator();
+      const subG = ac.createGain();
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime(165, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+      subG.gain.setValueAtTime(0.45, now);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      sub.connect(subG);
+      subG.connect(getSfxOut(ac));
+      sub.start(now);
+      sub.stop(now + 0.5);
+
+      // 2. Комичный пружинистый «БОИНГ-БУМ!» от посадки босса!
+      const boing = ac.createOscillator();
+      const boingG = ac.createGain();
+      boing.type = 'sine';
+      boing.frequency.setValueAtTime(220, now + 0.04);
+      boing.frequency.exponentialRampToValueAtTime(95, now + 0.16);
+      boing.frequency.exponentialRampToValueAtTime(175, now + 0.28);
+      boing.frequency.exponentialRampToValueAtTime(75, now + 0.42);
+      boingG.gain.setValueAtTime(0.24, now + 0.04);
+      boingG.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+      boing.connect(boingG);
+      boingG.connect(getSfxOut(ac));
+      boing.start(now + 0.04);
+      boing.stop(now + 0.46);
+
+      // 3. Грохот кирпичной крошки и ударной волны
+      playFilteredNoise(680, 75, 0.5, 'lowpass', 1.2, 0.38, 0);
+    } catch {
+      // ignore
+    }
+  }
+
   // ===== Состояние авторизации =====
   let authMode = 'login';
   let currentUser = null;
@@ -2562,6 +2603,32 @@
       goldBtn.addEventListener('click', toggleBakoInfiniteGold);
       goldRow.appendChild(goldBtn);
       shopItemsList.appendChild(goldRow);
+
+      const sinyakRow = document.createElement('div');
+      sinyakRow.className = 'shop-item';
+      sinyakRow.style.borderColor = '#db2777';
+      sinyakRow.style.background = 'linear-gradient(180deg, #fff1f5, #fbcfe8)';
+      sinyakRow.innerHTML = `
+        <div class="shop-item-icon-box">${ico('skull')}</div>
+        <div class="shop-item-info">
+          <div class="shop-item-head">
+            <span class="shop-item-title">Тест: Босс Игорь Синяк</span>
+            <span class="shop-item-lvl">Волна 20</span>
+          </div>
+          <div class="shop-item-desc">Сразу призывает мега-босса «Игорь Синяк» на дорожку, чтобы проверить его шлёп и оглушение бабок!</div>
+        </div>
+      `;
+      const sinyakBtn = document.createElement('button');
+      sinyakBtn.type = 'button';
+      sinyakBtn.className = 'btn-buy';
+      sinyakBtn.textContent = 'Призвать';
+      sinyakBtn.addEventListener('click', () => {
+        if (wavesStopped) resumeWaves();
+        spawnZombie(0, true, 'sinyak');
+        closeShop();
+      });
+      sinyakRow.appendChild(sinyakBtn);
+      shopItemsList.appendChild(sinyakRow);
     }
 
     if (shopActiveTab === 'allies') {
@@ -3047,9 +3114,11 @@
     coffeeBuffDmgMult = 1.0;
     bossSpawnedForWave = false;
     granny.attackTimer = 0;
+    granny.stunTimer = 0;
     slotRuntime.forEach((rt) => {
       rt.buffAnimTimer = 0;
       rt.recoil = 0;
+      rt.stunTimer = 0;
       rt.tank = null;
     });
     hoveredZombieId = null;
@@ -3119,6 +3188,7 @@
     granny.hitFlash = 0;
     granny.hurtShake = 0;
     granny.attackTimer = 0;
+    granny.stunTimer = 0;
     screenDamageFlash = 0;
     comboEnergy = 0;
     coffeeBuffTimer = 0;
@@ -3360,10 +3430,28 @@
     return Math.round(10 * (1 + (safeW - 1) * 0.14) * Math.pow(1.084, expW));
   }
 
-  function spawnZombie(extraOffset = 0, isBoss = false) {
-    const zt = isBoss
-      ? ZOMBIE_TYPES[(Math.floor(state.wave / 5) - 1) % ZOMBIE_TYPES.length] || ZOMBIE_TYPES[1]
-      : pickZombieType();
+  // Уникальный мега-босс 20-й волны (и каждые 20 волн: 20, 40, 60...) — «Игорь Синяк»!
+  const SINYAK_BOSS_DEF = {
+    type: 'sinyak',
+    name: 'Игорь Синяк',
+    hpMult: 1.42,
+    speedMult: 0.65,
+    rewardMult: 2.6,
+    dmgMult: 1.25,
+    scaleMult: 1.18,
+    aspectRatio: 0.84,
+    knockbackResist: 0.90,
+    isRanged: false,
+    badgeColor: '#f472b6',
+  };
+
+  function spawnZombie(extraOffset = 0, isBoss = false, forcedType = null) {
+    const isSinyakBoss = forcedType === 'sinyak' || (isBoss && state.wave % 20 === 0);
+    const zt = isSinyakBoss
+      ? SINYAK_BOSS_DEF
+      : isBoss
+        ? ZOMBIE_TYPES[(Math.floor(state.wave / 5) - 1) % ZOMBIE_TYPES.length] || ZOMBIE_TYPES[1]
+        : pickZombieType();
 
     // Зомби идут строго ногами по кирпично-земляной дачной дорожке!
     const minFeetY = pathBounds.topY + 12;
@@ -3443,18 +3531,82 @@
       spawnPop: 0,           // анимация выпрыгивания из-под земли (как у танцоров Диско-Зомби в PvZ!)
       isSummoned: false,
       ownerDeputyId: null,
+      slamCooldown: isSinyakBoss ? 4.2 : 0, // для босса Игоря Синяка: шлёп попой по земле!
+      slamState: 'idle',     // 'idle' | 'jump' | 'sit'
+      slamTimer: 0,
+      slamJumpY: 0,
     });
 
     if (isBoss) {
       floatingTexts.push({
         x: viewW * 0.52,
         y: viewH * 0.28,
-        text: `БОСС ВОЛНЫ ${state.wave}!`,
-        color: '#fde047',
-        size: 28,
+        text: isSinyakBoss ? `МЕГА-БОСС: ИГОРЬ СИНЯК!` : `БОСС ВОЛНЫ ${state.wave}!`,
+        color: isSinyakBoss ? '#f472b6' : '#fde047',
+        size: isSinyakBoss ? 29 : 28,
         vy: -24,
-        life: 1.8,
-        maxLife: 1.8,
+        life: 2.1,
+        maxLife: 2.1,
+      });
+    }
+  }
+
+  // Сила мега-босса 20-й волны «Игорь Синяк»: смешно шлёпается попой на землю и ОГЛУШАЕТ ВСЕХ БАБОК!
+  function triggerSinyakButtSlam(z) {
+    sfxButtSlam();
+    screenShake = Math.min(24, screenShake + 22);
+
+    const feetY = z.y + (z.height || z.size) * 0.44;
+    // Огромная розово-золотая ударная волна по всему дачному двору!
+    coffeeWaves.push({
+      x: z.x,
+      y: feetY - 8,
+      radius: 26,
+      maxRadius: Math.max(460, viewW * 0.92),
+      life: 0.78,
+      maxLife: 0.78,
+      isSinyak: true,
+    });
+
+    // Оглушаем ГЛАВНУЮ бабку, ВСЕХ 4 помощниц на слотах и Яростную бабку на дорожке!
+    granny.stunTimer = Math.max(granny.stunTimer || 0, 2.35);
+    granny.hurtShake = Math.max(granny.hurtShake || 0, 10);
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const rt = slotRuntime[i];
+      if (getSlotHero(i)) {
+        rt.stunTimer = Math.max(rt.stunTimer || 0, 2.35);
+      }
+      if (rt.tank && rt.tank.mode !== 'heal') {
+        rt.tank.stunTimer = Math.max(rt.tank.stunTimer || 0, rt.tank.mode === 'rage' ? 1.15 : 2.1);
+        rt.tank.hurtShake = Math.max(rt.tank.hurtShake || 0, 10);
+      }
+    }
+
+    floatingTexts.push({
+      x: z.x,
+      y: z.y - (z.height || 130) * 0.65,
+      text: 'БУМ! ВСЕ БАБКИ ОГЛУШЕНЫ!',
+      color: '#f472b6',
+      size: 22,
+      vy: -38,
+      life: 1.75,
+      maxLife: 1.75,
+    });
+
+    // Брызги кирпичной пыли и гламурные розово-золотые звёздочки от шлёпа!
+    for (let k = 0; k < 24; k++) {
+      const ang = -Math.PI * Math.random();
+      const spd = 80 + Math.random() * 210;
+      particles.push({
+        x: z.x + (Math.random() - 0.5) * (z.width || 90) * 0.85,
+        y: feetY - 4,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        size: 6 + Math.random() * 6,
+        color: k % 3 === 0 ? '#f472b6' : k % 3 === 1 ? '#fde047' : '#c4a47c',
+        life: 0.62,
+        maxLife: 0.62,
+        isPuff: true,
       });
     }
   }
@@ -3629,6 +3781,19 @@
 
   function shootNeedle(clickX, clickY, isTouch = false) {
     if (!gameRunning || isGameOver || wavesStopped) return;
+    if (granny.stunTimer > 0) {
+      floatingTexts.push({
+        x: granny.x,
+        y: granny.y - granny.height * 0.55,
+        text: 'ОГЛУШЕНА!',
+        color: '#fde047',
+        size: 16,
+        vy: -36,
+        life: 0.6,
+        maxLife: 0.6,
+      });
+      return;
+    }
 
     // Сбор монет при клике (на телефоне радиус побольше для удобства пальца)
     const coinTapRadius = isTouch ? 52 : 38;
@@ -4587,6 +4752,10 @@
     if (tk.hitFlash > 0) tk.hitFlash = Math.max(0, tk.hitFlash - dt);
     if (tk.hurtShake > 0) tk.hurtShake = Math.max(0, tk.hurtShake - 48 * dt);
     if (tk.swingAnim > 0) tk.swingAnim = Math.max(0, tk.swingAnim - dt);
+    if (tk.stunTimer > 0) {
+      tk.stunTimer = Math.max(0, tk.stunTimer - dt);
+      return;
+    }
 
     // 1. Режим отхода на свой слот
     if (tk.mode === 'retreat') {
@@ -4859,9 +5028,14 @@
       updateHUD();
     }
 
-    // Авто-стрельба главной бабки (не работает во время остановки волн)
+    // Таймер оглушения главной бабки (от шлёпа босса Игоря Синяка!)
+    if (granny.stunTimer > 0) {
+      granny.stunTimer = Math.max(0, granny.stunTimer - dt);
+    }
+
+    // Авто-стрельба главной бабки (не работает во время остановки волн или оглушения!)
     const autoRate = getAutoFireRate() * teamCdMult;
-    if (!wavesStopped && autoRate > 0 && zombies.length > 0) {
+    if (!wavesStopped && !(granny.stunTimer > 0) && autoRate > 0 && zombies.length > 0) {
       autoShootTimer += dt;
       const interval = 1 / autoRate;
       if (autoShootTimer >= interval) {
@@ -4897,6 +5071,10 @@
       }
       if (rt.recoil > 0) rt.recoil = Math.max(0, rt.recoil - 55 * dt);
       if (rt.buffAnimTimer > 0) rt.buffAnimTimer = Math.max(0, rt.buffAnimTimer - dt);
+      if (rt.stunTimer > 0) {
+        rt.stunTimer = Math.max(0, rt.stunTimer - dt);
+        continue;
+      }
 
       if (wavesStopped) continue;
 
@@ -4990,6 +5168,54 @@
         z.spawnPop = Math.max(0, z.spawnPop - dt);
         z.walkBlend = 0;
         continue;
+      }
+
+      // Особая механика мега-босса 20-й волны «Игорь Синяк»: подпрыгивает и шлёпается попой на землю -> ОГЛУШАЕТ ВСЕХ БАБОК!
+      if (z.type === 'sinyak' && !(z.stunTimer > 0)) {
+        if (z.slamState === 'jump') {
+          z.slamTimer -= dt;
+          const p = 1 - Math.max(0, z.slamTimer) / 0.44;
+          z.slamJumpY = -Math.sin(p * Math.PI) * 82;
+          z.walkBlend = 0;
+          if (z.slamTimer <= 0) {
+            z.slamJumpY = 0;
+            z.slamState = 'sit';
+            z.slamTimer = 0.85;
+            triggerSinyakButtSlam(z);
+          }
+          if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
+          if (z.shake > 0) z.shake = Math.max(0, z.shake - 45 * dt);
+          continue;
+        } else if (z.slamState === 'sit') {
+          z.slamTimer -= dt;
+          z.slamJumpY = 0;
+          z.walkBlend = 0;
+          if (z.slamTimer <= 0) {
+            z.slamState = 'idle';
+            z.slamCooldown = 6.8;
+          }
+          if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
+          if (z.shake > 0) z.shake = Math.max(0, z.shake - 45 * dt);
+          continue;
+        } else if (z.x < viewW - 55) {
+          z.slamCooldown -= dt;
+          if (z.slamCooldown <= 0) {
+            z.slamState = 'jump';
+            z.slamTimer = 0.44;
+            z.isAttacking = false;
+            floatingTexts.push({
+              x: z.x,
+              y: z.y - (z.height || 130) * 0.62,
+              text: 'ОППА!',
+              color: '#fde047',
+              size: 20,
+              vy: -55,
+              life: 0.7,
+              maxLife: 0.7,
+            });
+            continue;
+          }
+        }
       }
 
       // Оглушение от крика «СКОЛЬКО?!» Яростной бабки: зомби стоит в звёздочках и не может идти/бить/лечиться!
@@ -6532,22 +6758,45 @@
       ctx.fillStyle = canUpgrade ? '#fff5d6' : '#ffe89e';
       ctx.fillText(lvlTag, ax, py + pillH / 2 + 0.5);
       ctx.restore();
+
+      // Крутящиеся звёздочки оглушения над помощницей (от шлёпа босса Игоря Синяка!)
+      if (rt.stunTimer > 0) {
+        drawDizzyStars(ax, rt.feetY - rt.height * 1.06, 22);
+      }
+  }
+
+  function drawDizzyStars(cx, cy, radius = 24) {
+    const t = performance.now() * 0.008;
+    ctx.save();
+    for (let s = 0; s < 3; s++) {
+      const a = t + (s * Math.PI * 2) / 3;
+      const sx = cx + Math.cos(a) * radius;
+      const sy = cy + Math.sin(a) * 6.5;
+      ctx.fillStyle = s % 2 === 0 ? '#fde047' : '#f472b6';
+      ctx.strokeStyle = '#241206';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawDefenseSquad() {
-    // Расходящиеся кофейные волны бодрости от Татьяны и оглушающие ударные волны Ярости!
+    // Расходящиеся волны: кофе Татьяны, оглушение Яростной бабки и гламурный шлёп Игоря Синяка!
     for (const w of coffeeWaves) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, (w.life / w.maxLife) * 0.8);
-      ctx.strokeStyle = w.isRage ? '#ef4444' : '#fde047';
-      ctx.lineWidth = w.isRage ? 7 : 5;
+      ctx.globalAlpha = Math.max(0, (w.life / w.maxLife) * 0.85);
+      ctx.strokeStyle = w.isSinyak ? '#ec4899' : w.isRage ? '#ef4444' : '#fde047';
+      ctx.lineWidth = w.isSinyak ? 9 : w.isRage ? 7 : 5;
       ctx.beginPath();
       ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = w.isRage ? '#fde047' : '#d97706';
-      ctx.lineWidth = w.isRage ? 3 : 2;
+      ctx.strokeStyle = w.isSinyak ? '#fde047' : w.isRage ? '#fde047' : '#d97706';
+      ctx.lineWidth = w.isSinyak ? 4 : w.isRage ? 3 : 2;
       ctx.beginPath();
-      ctx.arc(w.x, w.y, Math.max(2, w.radius - 9), 0, Math.PI * 2);
+      ctx.arc(w.x, w.y, Math.max(2, w.radius - 11), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -6726,6 +6975,10 @@
     ctx.strokeText(hpText, gx, barY - 4);
     ctx.fillStyle = '#fff5dc';
     ctx.fillText(hpText, gx, barY - 4);
+
+    if (granny.stunTimer > 0) {
+      drawDizzyStars(gx, barY - 22, 28);
+    }
   }
 
   function drawFuriousTankOnLane(rt, tk) {
@@ -6830,6 +7083,10 @@
     ctx.strokeText(lbl, tx, by - 4);
     ctx.fillStyle = isRage ? '#fde047' : '#e0f2fe';
     ctx.fillText(lbl, tx, by - 4);
+
+    if (tk.stunTimer > 0) {
+      drawDizzyStars(tx, by - 20, 22);
+    }
   }
 
   function drawZombies() {
@@ -6870,9 +7127,9 @@
       const attackTilt = z.lunge > 0 ? -0.15 : 0;
       const hitTilt = z.hitFlash > 0 ? 0.1 : 0;
 
-      // Выпад влево в сторону бабки во время удара!
+      // Выпад влево в сторону бабки во время удара + подпрыгивание Игоря Синяка перед шлёпом!
       const zx = z.x + shakeX - z.lunge;
-      const zy = z.y + stepBounce;
+      const zy = z.y + stepBounce + (z.slamJumpY || 0);
       const zh = z.height || z.size;
       const zw = z.width || z.size;
 
@@ -6949,7 +7206,22 @@
         ctx.filter = 'hue-rotate(155deg) saturate(1.25) brightness(1.06)';
       }
 
-      if (hasRig) {
+      const useSinyakSlam =
+        z.type === 'sinyak' &&
+        z.slamState === 'sit' &&
+        window.SPRITES.zombies &&
+        window.SPRITES.zombies.sinyakSlam;
+
+      if (useSinyakSlam) {
+        // Смешная поза шлёпа попой на кирпичную дорожку с упругим приплющиванием!
+        const slamImg = window.SPRITES.zombies.sinyakSlam;
+        const aspect = slamImg.naturalWidth / Math.max(1, slamImg.naturalHeight);
+        const drawH = zh * 0.92;
+        const drawW = drawH * aspect;
+        const squish = z.slamTimer > 0.6 ? Math.sin(((z.slamTimer - 0.6) / 0.25) * Math.PI) * 0.14 : 0;
+        ctx.scale(1 + squish, 1 - squish * 0.85);
+        ctx.drawImage(slamImg, -drawW / 2, -drawH / 2 + zh * 0.08, drawW, drawH);
+      } else if (hasRig) {
         const aspect = rig.torso.naturalWidth / Math.max(1, rig.torso.naturalHeight);
         const drawH = zh;
         const drawW = drawH * aspect;
