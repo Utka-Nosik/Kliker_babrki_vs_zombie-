@@ -2379,9 +2379,108 @@
     markDirty(true);
   }
 
+  let bakoInfiniteGold = false;
+  let bakoSavedCoins = null;
+
+  function isBakoTester() {
+    return !!(currentUser && String(currentUser.username || '').trim().toLowerCase() === 'bako');
+  }
+
+  function resetDachaForBako() {
+    if (!isBakoTester()) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades.dacha_lvl = 0;
+    dachaFadeTimer = 0;
+    dachaPrevStageImg = null;
+    dachaUpgradeFlash = 0.6;
+    applyUpgradeStats(false);
+    sfxBuildUpgrade(false);
+    floatingTexts.push({
+      x: Math.max(130, bgRect.x + bgRect.w * 0.16),
+      y: Math.max(100, bgRect.y + bgRect.h * 0.36),
+      text: 'ДОМИК СБРОШЕН ДО УР. 1!',
+      color: '#fde047',
+      size: 18,
+      vy: -36,
+      life: 1.4,
+      maxLife: 1.4,
+    });
+    updateHUD();
+    renderShop();
+    markDirty(true);
+  }
+
+  function toggleBakoInfiniteGold() {
+    if (!isBakoTester()) return;
+    if (!bakoInfiniteGold) {
+      bakoSavedCoins = state.coins;
+      bakoInfiniteGold = true;
+      state.coins = 999999999999;
+    } else {
+      bakoInfiniteGold = false;
+      if (bakoSavedCoins !== null) {
+        state.coins = bakoSavedCoins;
+        bakoSavedCoins = null;
+      }
+    }
+    sfxCoin();
+    updateHUD();
+    renderShop();
+    markDirty(true);
+  }
+
   function renderShop() {
     if (!shopItemsList) return;
     shopItemsList.innerHTML = '';
+
+    // Закрытая тест-панель в Лавке СТРОГО только для аккаунта Bako
+    if (isBakoTester()) {
+      const curDachaLvl = getDachaLevel() + 1;
+      const resetRow = document.createElement('div');
+      resetRow.className = 'shop-item';
+      resetRow.style.borderColor = '#d97706';
+      resetRow.style.background = 'linear-gradient(180deg, #fff5d6, #f5dfa8)';
+      resetRow.innerHTML = `
+        <div class="shop-item-icon-box">${ico('house')}</div>
+        <div class="shop-item-info">
+          <div class="shop-item-head">
+            <span class="shop-item-title">Тест: Сброс домика</span>
+            <span class="shop-item-lvl">Сейчас Ур. ${curDachaLvl}</span>
+          </div>
+          <div class="shop-item-desc">Сбрасывает прогресс домика до Ур. 1 (Стадия 1), чтобы заново протестировать все этапы перестройки.</div>
+        </div>
+      `;
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn-buy';
+      resetBtn.textContent = 'Сбросить домик';
+      resetBtn.disabled = getDachaLevel() <= 0;
+      resetBtn.addEventListener('click', resetDachaForBako);
+      resetRow.appendChild(resetBtn);
+      shopItemsList.appendChild(resetRow);
+
+      const goldRow = document.createElement('div');
+      goldRow.className = 'shop-item';
+      goldRow.style.borderColor = '#d97706';
+      goldRow.style.background = 'linear-gradient(180deg, #fff5d6, #f5dfa8)';
+      goldRow.innerHTML = `
+        <div class="shop-item-icon-box">${ico('coin')}</div>
+        <div class="shop-item-info">
+          <div class="shop-item-head">
+            <span class="shop-item-title">Тест: Бесконечное золото</span>
+            <span class="shop-item-lvl">${bakoInfiniteGold ? 'ВКЛЮЧЕНО' : 'ВЫКЛ'}</span>
+          </div>
+          <div class="shop-item-desc">Даёт бесконечные монеты для теста обнов (при выключении вернёт твой прежний баланс).</div>
+        </div>
+      `;
+      const goldBtn = document.createElement('button');
+      goldBtn.type = 'button';
+      goldBtn.className = 'btn-buy';
+      goldBtn.textContent = bakoInfiniteGold ? 'Выключить' : 'Включить';
+      goldBtn.addEventListener('click', toggleBakoInfiniteGold);
+      goldRow.appendChild(goldBtn);
+      shopItemsList.appendChild(goldRow);
+    }
 
     if (shopActiveTab === 'allies') {
       for (const def of HERO_DEFS) {
@@ -2787,6 +2886,9 @@
   }
 
   function updateHUD() {
+    if (isBakoTester() && bakoInfiniteGold && state.coins < 999999999999) {
+      state.coins = 999999999999;
+    }
     if (hudHp) {
       hudHp.textContent = `${formatNum(Math.max(0, Math.ceil(granny.hp)))} / ${formatNum(granny.maxHp)}`;
     }
@@ -7842,6 +7944,8 @@
     if (rafId) cancelAnimationFrame(rafId);
     window.GameAPI.logout();
     currentUser = null;
+    bakoInfiniteGold = false;
+    bakoSavedCoins = null;
     slotRuntime.forEach((rt) => { rt.tank = null; });
     zombies = [];
     needles = [];
