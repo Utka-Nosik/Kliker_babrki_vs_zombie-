@@ -2112,3 +2112,338 @@ html, body {
     font-size: 12px;
   }
 }
+
+/* ===== Кристаллы в HUD + Кнопка и окно «Зомби-альманах» ===== */
+.res-crystals {
+  background: linear-gradient(180deg, #1d4d6e 0%, #10324a 100%) !important;
+  border-color: #38bdf8 !important;
+  color: #e0f2fe !important;
+}
+
+.res-crystals .res-val {
+  color: #7dd3fc !important;
+}
+
+.btn-almanac {
+  position: relative;
+}
+
+.almanac-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border: 2px solid #241206;
+  color: #fff9e6;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  animation: mailBadgePulse 1.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.almanac-modal-card {
+  max-width: 720px;
+}
+
+.almanac-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(36, 18, 6, 0.42);
+  border: 2px solid rgba(255, 224, 150, 0.25);
+  color: #fff5dc;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.almanac-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #1d4d6e 0%, #0f2f46 100%);
+  border: 2px solid #38bdf8;
+  color: #bae6fd;
+  font-weight: 900;
+}
+
+.almanac-summary-right .g-ico {
+  width: 16px;
+  height: 16px;
+}
+
+.almanac-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  max-height: 66vh;
+  padding: 2px 3px 6px 2px;
+}
+
+.almanac-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 9px;
+}
+
+.almanac-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 6px;
+  border-radius: 13px;
+  border: 2.5px solid #4a2a12;
+  background: linear-gradient(180deg, #fffaf0 0%, #f1dfc0 100%);
+  color: #2c1808;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  box-shadow: 0 3px 0 rgba(36, 18, 6, 0.35);
+}
+
+.almanac-card:hover {
+  transform: translateY(-2px);
+}
+
+.almanac-card.selected {
+  border-color: #d97706;
+  background: linear-gradient(180deg, #fffbeb 0%, #fde68a 100%);
+  box-shadow: 0 0 0 2.5px rgba(251, 191, 36, 0.6), 0 3px 0 rgba(36, 18, 6, 0.4);
+}
+
+.almanac-card.is-claimable {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.65), 0 3px 0 rgba(36, 18, 6, 0.4);
+}
+
+.almanac-card.is-locked {
+  background: linear-gradient(180deg, #d7c7ae 0%, #bfa989 100%);
+  opacity: 0.92;
+}
+
+.almanac-card-thumb {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  background: rgba(66, 40, 16, 0.12);
+  border: 1.5px solid rgba(66, 40, 16, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.almanac-card-thumb img {
+  max-width: 62px;
+  max-height: 62px;
+  object-fit: contain;
+}
+
+.almanac-card.is-locked .almanac-card-thumb img {
+  filter: brightness(0) opacity(0.58);
+}
+
+.almanac-qmark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  font-weight: 900;
+  color: #fff9e6;
+  text-shadow: 0 2px 0 #241206, 0 0 8px rgba(0, 0, 0, 0.7);
+}
+
+.almanac-card-name {
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.almanac-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  background: #5b3416;
+  color: #fde68a;
+  border: 1.5px solid #241206;
+}
+
+.almanac-card-tag .g-ico {
+  width: 12px;
+  height: 12px;
+}
+
+.almanac-card-tag.tag-claim {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+}
+
+.almanac-card-tag.tag-done {
+  background: linear-gradient(180deg, #4f9e1d 0%, #316e10 100%);
+  color: #fff9e6;
+}
+
+.almanac-card-tag.tag-boss {
+  background: linear-gradient(180deg, #db2777 0%, #9d174d 100%);
+  color: #fff5f8;
+}
+
+.almanac-dossier {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 14px;
+  padding: 13px 15px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e2c3 100%);
+  border: 2.5px solid #4a2a12;
+  color: #2c1808;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75);
+}
+
+.almanac-dossier-stage {
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 60%, #e9d6b1 0%, #cbb082 100%);
+  border: 2px solid #5b3416;
+  min-height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.almanac-dossier-stage img {
+  max-width: 132px;
+  max-height: 142px;
+  object-fit: contain;
+}
+
+.almanac-dossier-stage.is-locked img {
+  filter: brightness(0) opacity(0.55);
+}
+
+.almanac-dossier-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.almanac-dossier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.almanac-dossier-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: #3a1f0a;
+}
+
+.almanac-power-box {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(91, 52, 22, 0.08);
+  border: 1.5px solid rgba(91, 52, 22, 0.22);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: #2c1808;
+}
+
+.almanac-power-label {
+  display: inline-block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #9a3412;
+  letter-spacing: 0.3px;
+}
+
+.btn-claim-crystal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 2.5px solid #0c3552;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 62%, #0369a1 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+  text-shadow: 0 2px 0 #0c3552;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 0 #0c3552;
+}
+
+.btn-claim-crystal .g-ico {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-claim-crystal:hover {
+  filter: brightness(1.08);
+}
+
+.btn-claim-crystal:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #0c3552;
+}
+
+@media (max-width: 600px), (max-height: 460px) and (orientation: landscape) {
+  .almanac-dossier {
+    grid-template-columns: 110px 1fr;
+    gap: 10px;
+    padding: 10px;
+  }
+  .almanac-dossier-stage {
+    min-height: 112px;
+  }
+  .almanac-dossier-stage img {
+    max-width: 94px;
+    max-height: 104px;
+  }
+  .almanac-grid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 7px;
+  }
+  .almanac-card-thumb {
+    width: 54px;
+    height: 54px;
+  }
+  .almanac-card-thumb img {
+    max-width: 48px;
+    max-height: 48px;
+  }
+}

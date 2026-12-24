@@ -42,6 +42,7 @@
   const hpBarFill = document.getElementById('hp-bar-fill');
   const statHpBox = hudHp ? hudHp.closest('.stat-hp') : null;
   const hudCoins = document.getElementById('hud-coins');
+  const hudCrystals = document.getElementById('hud-crystals');
   const hudWave = document.getElementById('hud-wave');
   const hudKills = document.getElementById('hud-kills');
   const hudDamage = document.getElementById('hud-damage');
@@ -170,6 +171,348 @@
   if (btnCloseMail) btnCloseMail.addEventListener('click', closeMailModal);
   if (mailBackdrop) mailBackdrop.addEventListener('click', closeMailModal);
   updateMailBadge();
+
+  // ===== Зомби-альманах (бестиарий) и система Кристаллов =====
+  const btnAlmanac = document.getElementById('btn-almanac');
+  const almanacBadge = document.getElementById('almanac-badge');
+  const almanacModal = document.getElementById('almanac-modal');
+  const almanacBackdrop = document.getElementById('almanac-backdrop');
+  const btnCloseAlmanac = document.getElementById('btn-close-almanac');
+  const almanacSummary = document.getElementById('almanac-summary');
+  const almanacBody = document.getElementById('almanac-body');
+  let selectedAlmanacType = 'doctor';
+
+  const ZOMBIE_ALMANAC = [
+    {
+      type: 'doctor',
+      name: 'Врач',
+      role: 'Самолечение',
+      isBossEntry: false,
+      img: '/assets/zombie-doctor.png',
+      rewardCrystals: 5,
+      waveHint: 'С 1-й волны',
+      hpLabel: 'Среднее (1.05x)',
+      speedLabel: 'Средняя',
+      dmgLabel: 'Обычный (1.0x)',
+      kbLabel: '0%',
+      powerDesc: 'Каждые 1.5 сек пассивно подлечивает сам себя на 5.5% от макс. HP (у босса — 3%). Если не добить быстро — будет бесконечно отхиливаться!',
+    },
+    {
+      type: 'controller',
+      name: 'Контролёрша',
+      role: 'Тяжёлый танк',
+      isBossEntry: false,
+      img: '/assets/zombie-controller.png',
+      rewardCrystals: 8,
+      waveHint: 'С 1-й волны',
+      hpLabel: 'Высокое (1.95x)',
+      speedLabel: 'Медленная',
+      dmgLabel: 'Сильный (1.35x)',
+      kbLabel: '55% стойкость',
+      powerDesc: 'Крупный и очень живучий враг: почти вдвое больше здоровья, бьёт на 35% больнее и сопротивляется отбрасыванию спиц на 55%!',
+    },
+    {
+      type: 'scammer',
+      name: 'Мошенник',
+      role: 'Вор монет',
+      isBossEntry: false,
+      img: '/assets/zombie-scammer.png',
+      rewardCrystals: 8,
+      waveHint: 'С 1-й волны',
+      hpLabel: 'Среднее (1.15x)',
+      speedLabel: 'Быстрая',
+      dmgLabel: 'Обычный (0.95x)',
+      kbLabel: '0%',
+      powerDesc: 'При каждом ударе по бабке крадёт золото прямо из казны в свой чемодан! После смерти возвращает только ПОЛОВИНУ (50%) украденного — бей его первым!',
+    },
+    {
+      type: 'diva',
+      name: 'НЕ шалава',
+      role: 'Дальний бой',
+      isBossEntry: false,
+      img: '/assets/zombie-diva.png',
+      rewardCrystals: 10,
+      waveHint: 'С 1-й волны',
+      hpLabel: 'Низкое (0.72x)',
+      speedLabel: 'Быстрая',
+      dmgLabel: 'Дальний (0.85x)',
+      kbLabel: '0%',
+      powerDesc: 'Останавливается в центре дорожки и издалека кидает бюстгальтер по дуге прямо в бабку! Хрупкая, но опасная — снимай её точечным кликом или Яростной бабкой.',
+    },
+    {
+      type: 'deputy',
+      name: 'Депутат',
+      role: 'Призыватель охраны',
+      isBossEntry: false,
+      img: '/assets/zombie-deputy.png',
+      rewardCrystals: 15,
+      waveHint: 'С 3-й волны',
+      hpLabel: 'Повышенное (1.48x)',
+      speedLabel: 'Умеренная',
+      dmgLabel: 'Обычный (1.05x)',
+      kbLabel: '24% стойкость',
+      powerDesc: 'Когда остаётся <= 45% HP, включает сирену с мигалкой и призывает 3 Зомби-Охранников из-под земли! Пока жива охрана, получает на 25% меньше урона.',
+    },
+    {
+      type: 'guard',
+      name: 'Охранник',
+      role: 'Телохранитель',
+      isBossEntry: false,
+      img: '/assets/zombie-guard.png',
+      rewardCrystals: 10,
+      waveHint: 'Призыв Депутата (3+ волна)',
+      hpLabel: 'Лёгкое (0.52x)',
+      speedLabel: 'Быстрая',
+      dmgLabel: 'Лёгкий (0.78x)',
+      kbLabel: '12% стойкость',
+      powerDesc: 'Выпрыгивает из-под плитки по зову Депутата, прикрывает его спереди и по флангам. Пока жив — снижает входящий урон по своему Депутату!',
+    },
+    {
+      type: 'sinyak',
+      name: 'Игорь Синяк',
+      role: 'Мега-босс 20-й волны',
+      isBossEntry: true,
+      img: '/assets/zombie-sinyak.png',
+      rewardCrystals: 30,
+      waveHint: 'Волна 20, 40, 60...',
+      hpLabel: 'ОГРОМНОЕ (Мега-босс)',
+      speedLabel: 'Тяжёлая',
+      dmgLabel: 'Сокрушительный',
+      kbLabel: '90% стойкость',
+      powerDesc: 'Гламурный мега-босс в пышной шубке и с сумкой Hermès! Каждые ~6.8с подпрыгивает и с размаху шлёпается попой на землю — ударная волна оглушает ВСЕХ бабок на 2.3 секунды!',
+    },
+  ];
+
+  function getCrystals() {
+    return getUpgradeLevel('crystals');
+  }
+
+  function addCrystals(amount) {
+    const val = Math.max(0, Math.floor(Number(amount) || 0));
+    if (val <= 0) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades.crystals = getCrystals() + val;
+    updateHUD();
+    markDirty(true);
+  }
+
+  function isZombieSeen(type) {
+    return getUpgradeLevel(`zb_seen_${type}`) > 0;
+  }
+
+  function isZombieClaimed(type) {
+    return getUpgradeLevel(`zb_claim_${type}`) > 0;
+  }
+
+  function getZombieTypeKills(type) {
+    return getUpgradeLevel(`zb_kills_${type}`);
+  }
+
+  function hasUnclaimedAlmanac() {
+    return ZOMBIE_ALMANAC.some((z) => isZombieSeen(z.type) && !isZombieClaimed(z.type));
+  }
+
+  function updateAlmanacBadge() {
+    if (!almanacBadge) return;
+    almanacBadge.classList.toggle('hidden', !hasUnclaimedAlmanac());
+  }
+
+  function recordZombieAlmanacKill(zombie) {
+    if (!zombie || !zombie.type) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    const kKey = `zb_kills_${zombie.type}`;
+    state.upgrades[kKey] = (Number(state.upgrades[kKey]) || 0) + 1;
+
+    if (!isZombieSeen(zombie.type)) {
+      state.upgrades[`zb_seen_${zombie.type}`] = 1;
+      updateAlmanacBadge();
+      const entry = ZOMBIE_ALMANAC.find((e) => e.type === zombie.type);
+      if (entry) {
+        floatingTexts.push({
+          x: Math.max(150, Math.min(viewW - 150, zombie.x)),
+          y: Math.max(96, zombie.y - (zombie.height || 90) * 0.68),
+          text: `АЛЬМАНАХ: ${entry.name.toUpperCase()} (+${entry.rewardCrystals} КР.)`,
+          color: '#7dd3fc',
+          size: 18,
+          vy: -38,
+          life: 1.9,
+          maxLife: 1.9,
+        });
+      }
+      markDirty(false);
+    }
+  }
+
+  function claimAlmanacReward(entry) {
+    if (!entry || !isZombieSeen(entry.type) || isZombieClaimed(entry.type)) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    state.upgrades[`zb_claim_${entry.type}`] = 1;
+    addCrystals(entry.rewardCrystals);
+    sfxCrystal();
+    updateAlmanacBadge();
+    renderAlmanac();
+  }
+
+  function renderAlmanac() {
+    if (!almanacBody || !almanacSummary) return;
+    const discoveredCount = ZOMBIE_ALMANAC.filter((z) => isZombieClaimed(z.type)).length;
+    const readyCount = ZOMBIE_ALMANAC.filter((z) => isZombieSeen(z.type) && !isZombieClaimed(z.type)).length;
+
+    almanacSummary.innerHTML = `
+      <span>Изучено видов: <strong>${discoveredCount} / ${ZOMBIE_ALMANAC.length}</strong>${readyCount > 0 ? ` • Готово наград: <strong style="color:#7dd3fc;">${readyCount}</strong>` : ''}</span>
+      <span class="almanac-summary-right">${ico('crystal')} ${formatNum(getCrystals())}</span>
+    `;
+
+    almanacBody.innerHTML = '';
+
+    // 1. Сетка карточек всех видов зомби (неубитые — под знаком вопроса!)
+    const grid = document.createElement('div');
+    grid.className = 'almanac-grid';
+
+    for (const entry of ZOMBIE_ALMANAC) {
+      const seen = isZombieSeen(entry.type);
+      const claimed = isZombieClaimed(entry.type);
+      const unlocked = claimed;
+      const claimable = seen && !claimed;
+      const isSelected = entry.type === selectedAlmanacType;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className =
+        'almanac-card' +
+        (isSelected ? ' selected' : '') +
+        (claimable ? ' is-claimable' : '') +
+        (!seen ? ' is-locked' : '');
+
+      let tagHtml = `? • ${entry.waveHint.split(' ')[0]}`;
+      let tagCls = '';
+      if (claimable) {
+        tagHtml = `+${entry.rewardCrystals} ${ico('crystal')}`;
+        tagCls = ' tag-claim';
+      } else if (unlocked) {
+        tagHtml = entry.isBossEntry ? 'МЕГА-БОСС' : 'Изучен';
+        tagCls = entry.isBossEntry ? ' tag-boss' : ' tag-done';
+      } else {
+        tagHtml = `+${entry.rewardCrystals} ${ico('crystal')}`;
+      }
+
+      card.innerHTML = `
+        <div class="almanac-card-thumb">
+          <img src="${entry.img}" alt="${seen ? entry.name : 'Неизвестный зомби'}" />
+          ${!seen ? '<span class="almanac-qmark">?</span>' : ''}
+        </div>
+        <div class="almanac-card-name">${seen ? entry.name : '???'}</div>
+        <span class="almanac-card-tag${tagCls}">${tagHtml}</span>
+      `;
+      card.addEventListener('click', () => {
+        selectedAlmanacType = entry.type;
+        renderAlmanac();
+      });
+      grid.appendChild(card);
+    }
+    almanacBody.appendChild(grid);
+
+    // 2. Подробное досье выбранного вида зомби
+    const cur = ZOMBIE_ALMANAC.find((z) => z.type === selectedAlmanacType) || ZOMBIE_ALMANAC[0];
+    const seen = isZombieSeen(cur.type);
+    const claimed = isZombieClaimed(cur.type);
+    const kills = getZombieTypeKills(cur.type);
+
+    const dossier = document.createElement('div');
+    dossier.className = 'almanac-dossier';
+
+    if (!seen) {
+      dossier.innerHTML = `
+        <div class="almanac-dossier-stage is-locked">
+          <img src="${cur.img}" alt="???" />
+          <span class="almanac-qmark" style="font-size:48px;">?</span>
+        </div>
+        <div class="almanac-dossier-info">
+          <div class="almanac-dossier-head">
+            <h3>Неизвестный зомби (???)</h3>
+            <span class="shop-item-lvl">${cur.waveHint}</span>
+          </div>
+          <div class="almanac-power-box">
+            <span class="almanac-power-label">Досье закрыто</span><br/>
+            Победи этого вида зомби хотя бы один раз в бою, чтобы открыть его характеристики, силу и получить награду <strong>+${cur.rewardCrystals} кристаллов</strong>!
+          </div>
+          <div class="slot-summary-stats">
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('crystal')}</span> Награда: +${cur.rewardCrystals}</span>
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('flag')}</span> ${cur.waveHint}</span>
+          </div>
+        </div>
+      `;
+    } else if (!claimed) {
+      dossier.innerHTML = `
+        <div class="almanac-dossier-stage">
+          <img src="${cur.img}" alt="${cur.name}" />
+        </div>
+        <div class="almanac-dossier-info">
+          <div class="almanac-dossier-head">
+            <h3>${cur.name}</h3>
+            <span class="shop-item-lvl">${cur.role}</span>
+          </div>
+          <div class="almanac-power-box">
+            <span class="almanac-power-label">Новый вид побеждён!</span><br/>
+            Открой досье этого зомби, чтобы узнать его точную силу и забрать <strong>+${cur.rewardCrystals} кристаллов</strong> для будущих круток скинов и редких бабок!
+          </div>
+          <div class="slot-summary-stats">
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> Побеждено: ${formatNum(kills)}</span>
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('flag')}</span> ${cur.waveHint}</span>
+          </div>
+        </div>
+      `;
+      const claimBtn = document.createElement('button');
+      claimBtn.type = 'button';
+      claimBtn.className = 'btn-claim-crystal';
+      claimBtn.innerHTML = `Открыть досье и забрать +${cur.rewardCrystals} ${ico('crystal')}`;
+      claimBtn.addEventListener('click', () => claimAlmanacReward(cur));
+      dossier.querySelector('.almanac-dossier-info').appendChild(claimBtn);
+    } else {
+      dossier.innerHTML = `
+        <div class="almanac-dossier-stage">
+          <img src="${cur.img}" alt="${cur.name}" />
+        </div>
+        <div class="almanac-dossier-info">
+          <div class="almanac-dossier-head">
+            <h3>${cur.name}</h3>
+            <span class="shop-item-lvl">${cur.role}</span>
+          </div>
+          <div class="slot-summary-stats">
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('heart')}</span> HP: ${cur.hpLabel}</span>
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('bolt')}</span> Скорость: ${cur.speedLabel}</span>
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('flame')}</span> Урон: ${cur.dmgLabel}</span>
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('shield')}</span> Отброс: ${cur.kbLabel}</span>
+            <span class="slot-stat-chip"><span class="inline-ico">${ico('skull')}</span> Убито: ${formatNum(kills)}</span>
+          </div>
+          <div class="almanac-power-box">
+            <span class="almanac-power-label">Особая сила</span><br/>
+            ${cur.powerDesc}
+          </div>
+        </div>
+      `;
+    }
+
+    almanacBody.appendChild(dossier);
+  }
+
+  function openAlmanacModal() {
+    if (!almanacModal) return;
+    // Если есть зомби с незабранными кристаллами — сразу выделяем его!
+    const ready = ZOMBIE_ALMANAC.find((z) => isZombieSeen(z.type) && !isZombieClaimed(z.type));
+    if (ready) selectedAlmanacType = ready.type;
+    renderAlmanac();
+    almanacModal.classList.remove('hidden');
+  }
+
+  function closeAlmanacModal() {
+    if (!almanacModal) return;
+    almanacModal.classList.add('hidden');
+  }
+
+  if (btnAlmanac) btnAlmanac.addEventListener('click', openAlmanacModal);
+  if (btnCloseAlmanac) btnCloseAlmanac.addEventListener('click', closeAlmanacModal);
+  if (almanacBackdrop) almanacBackdrop.addEventListener('click', closeAlmanacModal);
 
   function openConfirmModal({
     iconKey = 'shield',
@@ -894,6 +1237,31 @@
 
       // 3. Грохот кирпичной крошки и ударной волны
       playFilteredNoise(680, 75, 0.5, 'lowpass', 1.2, 0.38, 0);
+    } catch {
+      // ignore
+    }
+  }
+
+  function sfxCrystal() {
+    if (!allowSfx('crystal', 120)) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      const notes = [880, 1174.66, 1567.98, 2093];
+      notes.forEach((freq, idx) => {
+        const t = now + idx * 0.06;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+        osc.connect(g);
+        g.connect(getSfxOut(ac));
+        osc.start(t);
+        osc.stop(t + 0.34);
+      });
     } catch {
       // ignore
     }
@@ -3127,6 +3495,10 @@
     }
 
     hudCoins.textContent = formatNum(state.coins);
+    if (hudCrystals) {
+      hudCrystals.textContent = formatNum(getCrystals());
+    }
+    updateAlmanacBadge();
     const waveGoal = getZombiesPerWave(state.wave);
     hudWave.textContent = `${state.wave} (${Math.min(waveKills, waveGoal)}/${waveGoal})`;
     hudKills.textContent = formatNum(state.zombiesKilled);
@@ -4164,6 +4536,7 @@
     if (idx !== -1) zombies.splice(idx, 1);
 
     state.zombiesKilled += 1;
+    recordZombieAlmanacKill(zombie);
     if (!zombie.isSummoned) {
       waveKills += 1;
     }
@@ -5009,6 +5382,7 @@
       !shopModal.classList.contains('hidden') ||
       (slotModal && !slotModal.classList.contains('hidden')) ||
       (mailModal && !mailModal.classList.contains('hidden')) ||
+      (almanacModal && !almanacModal.classList.contains('hidden')) ||
       (confirmModal && !confirmModal.classList.contains('hidden')) ||
       (rotateOverlay && !rotateOverlay.classList.contains('hidden'));
     if (isGameOver || isModalOpen) return;
@@ -8372,6 +8746,7 @@
     stopHeroDialogue();
     closeConfirmModal();
     closeMailModal();
+    closeAlmanacModal();
     gameRunning = false;
     isGameOver = false;
     if (rafId) cancelAnimationFrame(rafId);

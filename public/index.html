@@ -94,6 +94,11 @@
           <span id="hud-coins" class="res-val">0</span>
         </div>
 
+        <div class="res-pill res-crystals" title="Кристаллы (для будущих круток скинов и редких бабок!)">
+          <span class="res-ico" data-ico="crystal"></span>
+          <span id="hud-crystals" class="res-val">0</span>
+        </div>
+
         <div class="res-pill res-wave" title="Текущая волна">
           <span class="res-ico" data-ico="flag"></span>
           <span class="res-prefix">Волна</span>
@@ -130,6 +135,11 @@
         <span id="hud-username">Игрок</span>
         <span id="save-status" class="save-status">Сохранено</span>
       </div>
+
+      <button id="btn-almanac" class="btn-round btn-almanac" type="button" title="Зомби-альманах и награды в кристаллах">
+        <span class="btn-ico-slot" data-ico="almanac"></span>
+        <span id="almanac-badge" class="almanac-badge hidden">!</span>
+      </button>
 
       <button id="btn-mail" class="btn-round btn-mail" type="button" title="Письмо: список обновлений">
         <span class="btn-ico-slot" data-ico="mail"></span>
@@ -296,6 +306,21 @@
         <button id="btn-close-slot" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
       </div>
       <div id="slot-modal-body" class="slot-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Окно Зомби-альманаха (бестиарий врагов + награды в кристаллах) -->
+  <div id="almanac-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="almanac-backdrop"></div>
+    <div class="modal-content shop-card almanac-modal-card">
+      <div class="wood-rivet tl"></div>
+      <div class="wood-rivet tr"></div>
+      <div class="modal-header">
+        <h2 class="modal-title-ico"><span data-ico="almanac"></span> Зомби-альманах</h2>
+        <button id="btn-close-almanac" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
+      </div>
+      <div id="almanac-summary" class="almanac-summary"></div>
+      <div id="almanac-body" class="almanac-body"></div>
     </div>
   </div>
 
