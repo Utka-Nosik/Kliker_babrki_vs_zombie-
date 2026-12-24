@@ -136,11 +136,6 @@
         <span id="save-status" class="save-status">Сохранено</span>
       </div>
 
-      <button id="btn-gacha" class="btn-round btn-gacha" type="button" title="Гача: крутка пазлов за золотые клубки">
-        <span class="btn-ico-slot" data-ico="gacha"></span>
-        <span id="gacha-badge" class="gacha-badge hidden">!</span>
-      </button>
-
       <button id="btn-quests" class="btn-round btn-quests" type="button" title="Квесты и награды в золотых клубках">
         <span class="btn-ico-slot" data-ico="quest"></span>
         <span id="quests-badge" class="quests-badge hidden">!</span>
@@ -183,8 +178,18 @@
       </button>
     </div>
 
-    <!-- ПРАВЫЙ НИЖНИЙ УГОЛ: Культовая кнопка «ЛАВКА» (как в PvZ / Grow Castle) -->
+    <!-- ПРАВЫЙ НИЖНИЙ УГОЛ: Коллекционные кнопки «ГАЧА» и «ЛАВКА» (как в Cookie Run: Kingdom) -->
     <div class="hud-br">
+      <button id="btn-gacha" class="btn-gacha-fab" type="button" title="Дачная Гача: выбей пазлы бабок за Золотые клубки!">
+        <span class="gacha-fab-shine" aria-hidden="true"></span>
+        <span class="gacha-fab-ico" data-ico="gacha"></span>
+        <span class="gacha-fab-text">
+          <span class="gacha-fab-label">Гача</span>
+          <span class="gacha-fab-sub" id="gacha-fab-sub">Пазлы</span>
+        </span>
+        <span id="gacha-badge" class="gacha-badge hidden">!</span>
+      </button>
+
       <button id="btn-shop" class="btn-shop-fab" type="button">
         <span class="shop-fab-ico" data-ico="shop"></span>
         <span class="shop-fab-label">Лавка</span>
@@ -319,17 +324,40 @@
     </div>
   </div>
 
-  <!-- Окно Гачи: крутка пазлов для бабок за золотые клубки -->
+  <!-- Полноэкранное окно Гачи в стиле Cookie Run: Kingdom (Баннер + Театральная анимация с кошкой и дверью!) -->
   <div id="gacha-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-backdrop" id="gacha-backdrop"></div>
-    <div class="modal-content shop-card gacha-modal-card">
+    <div class="modal-backdrop gacha-crk-backdrop" id="gacha-backdrop"></div>
+    <div class="modal-content crk-gacha-shell">
       <div class="wood-rivet tl"></div>
       <div class="wood-rivet tr"></div>
-      <div class="modal-header">
-        <h2 class="modal-title-ico"><span data-ico="gacha"></span> Дачная Гача — Пазлы бабок</h2>
-        <button id="btn-close-gacha" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
+      <div class="wood-rivet bl"></div>
+      <div class="wood-rivet br"></div>
+
+      <!-- Верхняя полоса Гачи -->
+      <div class="crk-gacha-topbar">
+        <div class="crk-gacha-title-wrap">
+          <span class="crk-gacha-title-ico" data-ico="gacha"></span>
+          <h2>Дачная Гача</h2>
+        </div>
+        <div class="crk-gacha-top-right">
+          <button id="btn-gacha-odds" class="btn-gacha-odds" type="button">Шансы и пазлы</button>
+          <div class="crk-gacha-balance" title="Золотые клубки">
+            <span class="res-ico" data-ico="crystal"></span>
+            <span id="gacha-balance-val">0</span>
+          </div>
+          <button id="btn-close-gacha" class="modal-close" type="button" aria-label="Закрыть"><span data-ico="close"></span></button>
+        </div>
       </div>
-      <div id="gacha-body" class="gacha-body"></div>
+
+      <!-- Основное тело: режим баннера ИЛИ режим театральной анимации -->
+      <div id="gacha-body" class="crk-gacha-body"></div>
+
+      <!-- Театральная 60fps сцена крутки: кошка играет с клубком -> дверь -> силуэт -> ВАУ! -->
+      <div id="gacha-anim-stage" class="gacha-anim-stage hidden">
+        <canvas id="gacha-anim-canvas"></canvas>
+        <button id="btn-gacha-skip" class="btn-gacha-skip" type="button">Пропустить &gt;&gt;</button>
+        <div id="gacha-reveal-overlay" class="gacha-reveal-overlay hidden"></div>
+      </div>
     </div>
   </div>
 

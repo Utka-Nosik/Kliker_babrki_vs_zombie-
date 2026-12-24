@@ -123,6 +123,9 @@ window.SPRITE_PATHS = {
     prop_mangal: '/assets/prop-mangal.png',
     prop_thorns: '/assets/prop-thorns.png',
   },
+  gachaBg: '/assets/gacha-scene-bg.jpg',
+  gachaCatPlay: '/assets/gacha-cat-play.png',
+  gachaCatBat: '/assets/gacha-cat-bat.png',
 };
 
 // Нормированные точки крепления шеи и характер живой анимации каждой бабки
@@ -208,6 +211,9 @@ window.SPRITES = {
     prop_mangal: null,
     prop_thorns: null,
   },
+  gachaBg: null,
+  gachaCatPlay: null,
+  gachaCatBat: null,
 };
 
 (function loadSprites() {
