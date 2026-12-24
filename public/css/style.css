@@ -654,106 +654,129 @@ html, body {
     0 7px 14px rgba(0, 0, 0, 0.32);
 }
 
-/* ----- ПРАВЫЙ НИЖНИЙ УГОЛ: Коллекционные кнопки «ГАЧА» и «ЛАВКА» (Cookie Run: Kingdom × Дача) ----- */
+/* ----- ПРАВЫЙ НИЖНИЙ УГОЛ: Мини-баннер «ГАЧА» (как в Cookie Run: Kingdom) + Рисованная «ЛАВКА» ----- */
 .hud-br {
   position: absolute;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
   z-index: 20;
   display: flex;
   align-items: flex-end;
   gap: 10px;
 }
 
-.btn-gacha-fab {
+/* Мини-баннер Гачи снаружи в правом нижнем углу — прямо как в Cookie Run: Kingdom! */
+.btn-gacha-minibanner {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 16px 9px 12px;
+  width: 158px;
+  height: 76px;
+  padding: 0;
   border-radius: 16px;
   border: 3px solid #fde047;
-  background: linear-gradient(180deg, #d946ef 0%, #9333ea 48%, #581c87 100%);
-  color: #fffbeb;
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  text-shadow: 0 2px 0 #2e0a47;
-  box-shadow:
-    inset 0 2.5px 0 rgba(255, 255, 255, 0.5),
-    0 5px 0 #3b0764,
-    0 0 18px rgba(217, 70, 239, 0.5),
-    0 12px 24px rgba(0, 0, 0, 0.48);
+  background: #2b123f;
   cursor: pointer;
   overflow: visible;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.14s ease;
+  box-shadow:
+    0 5px 0 #2e0a47,
+    0 0 0 2px #241206,
+    0 12px 24px rgba(0, 0, 0, 0.52);
+  transition: transform 0.1s ease, filter 0.14s ease, box-shadow 0.1s ease;
 }
 
-.btn-gacha-fab:hover {
-  filter: brightness(1.1);
+.btn-gacha-minibanner:hover {
+  filter: brightness(1.08);
   transform: translateY(-2px);
 }
 
-.btn-gacha-fab:active {
+.btn-gacha-minibanner:active {
   transform: translateY(3px);
-  box-shadow: 0 2px 0 #3b0764, 0 0 12px rgba(217, 70, 239, 0.4);
+  box-shadow: 0 2px 0 #2e0a47, 0 0 0 2px #241206;
 }
 
-.gacha-fab-shine {
+.gacha-mb-bg {
   position: absolute;
   inset: 0;
   border-radius: 13px;
+  background-image:
+    linear-gradient(95deg, rgba(59, 7, 100, 0.72) 0%, rgba(126, 34, 206, 0.35) 50%, rgba(28, 12, 4, 0.72) 100%),
+    url('/assets/gacha-scene-bg.jpg');
+  background-size: cover;
+  background-position: center;
   overflow: hidden;
   pointer-events: none;
 }
 
-.gacha-fab-shine::after {
-  content: '';
+.gacha-mb-hero {
   position: absolute;
-  top: -30%;
-  left: -60%;
-  width: 45%;
-  height: 160%;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 250, 220, 0.42) 50%, rgba(255, 255, 255, 0) 100%);
-  transform: skewX(-24deg);
-  animation: gachaFabSheen 3.6s ease-in-out infinite;
+  left: 6px;
+  bottom: 4px;
+  height: 78px;
+  width: auto;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
+  z-index: 2;
 }
 
-@keyframes gachaFabSheen {
-  0%, 58% { left: -65%; }
-  82%, 100% { left: 135%; }
-}
-
-.gacha-fab-ico {
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
-}
-
-.gacha-fab-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.02;
-}
-
-.gacha-fab-label {
-  font-size: 16px;
-  letter-spacing: 0.7px;
-  color: #fde047;
-}
-
-.gacha-fab-sub {
-  font-family: var(--font-body);
-  font-size: 10px;
+.gacha-mb-top-tag {
+  position: absolute;
+  top: 5px;
+  right: 7px;
+  z-index: 3;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1.5px solid #241206;
+  background: linear-gradient(180deg, #fde047 0%, #d97706 100%);
+  color: #241206;
+  font-family: var(--font-display);
+  font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.4px;
-  color: #f5d0fe;
-  text-transform: uppercase;
-  margin-top: 1px;
+  pointer-events: none;
 }
 
-.btn-gacha-fab .gacha-badge {
+.gacha-mb-ribbon {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.gacha-mb-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1;
+  letter-spacing: 0.7px;
+  color: #fffbeb;
+  text-shadow: 0 2.5px 0 #241206, 0 0 10px rgba(250, 204, 21, 0.65);
+}
+
+.gacha-mb-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(34, 12, 46, 0.88);
+  border: 1.5px solid #fbbf24;
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.gacha-mb-yarn {
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+}
+
+.btn-gacha-minibanner .gacha-badge {
   top: -8px;
   right: -8px;
   width: 24px;
@@ -763,43 +786,73 @@ html, body {
   background: linear-gradient(180deg, #ffe066 0%, #f59e0b 100%);
   color: #241206;
   text-shadow: none;
+  z-index: 4;
 }
 
+/* Рисованная коллекционная кнопка «ЛАВКА» с hand-painted дачным прилавком (НЕ эмодзи!) */
 .btn-shop-fab {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 11px 18px 11px 14px;
+  width: 96px;
+  height: 76px;
+  padding: 0;
   border-radius: 16px;
-  border: 3px solid var(--pvz-green-ink);
-  background: linear-gradient(180deg, #8ee242 0%, #58b320 55%, #3d8411 100%);
+  border: 3px solid #fde68a;
+  background: linear-gradient(180deg, #4b8f29 0%, #2d6614 55%, #1d440b 100%);
   color: #ffffff;
-  font-family: var(--font-display);
-  font-size: 16px;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  text-shadow: 0 2px 0 var(--pvz-green-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
   box-shadow:
-    inset 0 2.5px 0 rgba(255, 255, 255, 0.48),
-    0 5px 0 var(--pvz-green-ink),
-    0 12px 24px rgba(0, 0, 0, 0.45);
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    0 5px 0 #183609,
+    0 0 0 2px #241206,
+    0 12px 24px rgba(0, 0, 0, 0.5);
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.14s ease;
+  overflow: visible;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.14s ease;
 }
 
-.btn-shop-fab:hover { filter: brightness(1.08); }
-.btn-shop-fab:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--pvz-green-ink); }
+.btn-shop-fab:hover { filter: brightness(1.09); transform: translateY(-2px); }
+.btn-shop-fab:active { transform: translateY(3px); box-shadow: 0 2px 0 #183609, 0 0 0 2px #241206; }
 
-.shop-fab-ico {
-  width: 26px;
-  height: 26px;
+.shop-fab-art {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.48));
+  z-index: 2;
+}
+
+.shop-fab-ribbon {
+  position: relative;
+  z-index: 3;
+  width: calc(100% + 4px);
+  margin-bottom: -2px;
+  padding: 3px 6px;
+  border-radius: 0 0 13px 13px;
+  background: linear-gradient(180deg, #7c4218 0%, #4e260c 100%);
+  border-top: 2px solid #fde047;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  text-align: center;
+  color: #fffbeb;
+  text-shadow: 0 2px 0 #241206;
+  pointer-events: none;
 }
 
 .shop-badge {
   position: absolute;
-  top: -8px;
+  top: -9px;
   right: -8px;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1730,28 +1783,30 @@ html, body {
   .btn-round .btn-ico-slot { width: 18px; height: 18px; }
 
   .hud-br {
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    right: calc(10px + env(safe-area-inset-right, 0px));
     gap: 8px;
   }
 
-  .btn-gacha-fab {
-    padding: 7px 12px 7px 9px;
-    border-radius: 14px;
-    gap: 6px;
+  .btn-gacha-minibanner {
+    width: 126px;
+    height: 60px;
+    border-radius: 13px;
     border-width: 2.5px;
   }
-  .gacha-fab-ico { width: 22px; height: 22px; }
-  .gacha-fab-label { font-size: 13.5px; }
-  .gacha-fab-sub { font-size: 9px; }
+  .gacha-mb-hero { height: 62px; left: 3px; }
+  .gacha-mb-title { font-size: 14px; }
+  .gacha-mb-cost { font-size: 9.5px; padding: 1px 5px; }
+  .gacha-mb-top-tag { font-size: 8px; padding: 1px 4px; }
 
   .btn-shop-fab {
-    padding: 9px 14px 9px 11px;
-    font-size: 13.5px;
-    border-radius: 14px;
-    gap: 7px;
+    width: 78px;
+    height: 60px;
+    border-radius: 13px;
+    border-width: 2.5px;
   }
-  .shop-fab-ico { width: 22px; height: 22px; }
+  .shop-fab-art { width: 58px; height: 58px; top: -12px; }
+  .shop-fab-ribbon { font-size: 11.5px; padding: 2px 4px; }
 
   .peace-banner {
     top: calc(48px + env(safe-area-inset-top, 0px));
@@ -2636,36 +2691,24 @@ html, body {
 }
 
 .rarity-super_epic {
-  background: linear-gradient(125deg, #fb7185 0%, #f472b6 30%, #fde047 56%, #38bdf8 82%, #c084fc 100%);
-  background-size: 200% 200%;
-  border-color: #4a0d36;
+  background: linear-gradient(180deg, #ff7eb3 0%, #e11d74 60%, #9d174d 100%);
+  border-color: #fde047;
   color: #fffbeb;
-  animation: crkRarityShift 3.2s ease infinite;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.65), 0 0 12px rgba(251, 113, 133, 0.65);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 0 10px rgba(244, 63, 94, 0.55);
 }
 
 .rarity-legendary {
-  background: linear-gradient(125deg, #22d3ee 0%, #34d399 24%, #fde047 52%, #f97316 80%, #facc15 100%);
-  background-size: 210% 210%;
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #b45309 100%);
   border-color: #3b1c06;
-  color: #fffdf0;
-  animation: crkRarityShift 2.6s ease infinite;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 0 14px rgba(250, 204, 21, 0.85);
+  color: #fffef2;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), 0 0 12px rgba(250, 204, 21, 0.72);
 }
 
 .rarity-ancient {
-  background: linear-gradient(125deg, #a855f7 0%, #facc15 48%, #fef08a 72%, #c084fc 100%);
-  background-size: 200% 200%;
-  border-color: #2e1065;
-  color: #fffdf0;
-  animation: crkRarityShift 2.4s ease infinite;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.75), 0 0 16px rgba(192, 132, 252, 0.9);
-}
-
-@keyframes crkRarityShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  background: linear-gradient(180deg, #c084fc 0%, #7e22ce 55%, #4c1d95 100%);
+  border-color: #fde047;
+  color: #fef08a;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.65), 0 0 14px rgba(192, 132, 252, 0.78);
 }
 
 .roster-card.rarity-border-common { border-color: #7f5539; }
@@ -2723,9 +2766,10 @@ html, body {
   backdrop-filter: blur(5px);
 }
 
-.crk-gacha-shell {
+.modal-content.crk-gacha-shell {
   position: relative;
   width: min(920px, 96vw);
+  max-width: min(920px, 96vw) !important;
   max-height: 92vh;
   padding: 12px 14px 14px;
   border-radius: 22px;
@@ -2906,26 +2950,15 @@ html, body {
   box-shadow: inset 0 0 38px rgba(0, 0, 0, 0.52);
 }
 
-.crk-banner-rays {
+.crk-banner-glow {
   position: absolute;
-  top: 44%;
+  top: 48%;
   left: 50%;
-  width: 520px;
-  height: 520px;
+  width: 460px;
+  height: 360px;
   transform: translate(-50%, -50%);
-  background: repeating-conic-gradient(
-    from 0deg,
-    rgba(253, 224, 71, 0.16) 0deg 14deg,
-    rgba(253, 224, 71, 0) 14deg 30deg
-  );
-  border-radius: 50%;
-  animation: crkRaysSpin 26s linear infinite;
+  background: radial-gradient(circle, rgba(254, 240, 138, 0.32) 0%, rgba(245, 158, 11, 0.12) 48%, rgba(0, 0, 0, 0) 75%);
   pointer-events: none;
-}
-
-@keyframes crkRaysSpin {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 
 .crk-banner-head {
@@ -3003,15 +3036,15 @@ html, body {
   transition: width 0.3s ease;
 }
 
-/* Витринные спрайты бабок + игривая кошка на половике */
+/* Витринные спрайты бабок (просторно, без торчащей кошки позади!) */
 .crk-banner-heroes-row {
   position: relative;
   z-index: 2;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 4px;
-  min-height: 190px;
+  gap: 24px;
+  min-height: 196px;
   margin: 4px 0;
   pointer-events: none;
 }
@@ -3219,7 +3252,7 @@ html, body {
   text-shadow: 0 2px 0 #241206;
 }
 
-/* ===== Театральная 60fps сцена анимации крутки (Кошка + Клубок + Дверь + Силуэт -> ВАУ!) ===== */
+/* ===== Театральная видео-сцена крутки (MP4 Видео + Силуэт + ВАУ!) ===== */
 .gacha-anim-stage {
   position: relative;
   width: 100%;
@@ -3232,10 +3265,24 @@ html, body {
   box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.65);
 }
 
+.gacha-summon-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  z-index: 1;
+}
+
 #gacha-anim-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .btn-gacha-skip {

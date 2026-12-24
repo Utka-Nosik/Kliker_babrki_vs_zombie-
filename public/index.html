@@ -178,21 +178,25 @@
       </button>
     </div>
 
-    <!-- ПРАВЫЙ НИЖНИЙ УГОЛ: Коллекционные кнопки «ГАЧА» и «ЛАВКА» (как в Cookie Run: Kingdom) -->
+    <!-- ПРАВЫЙ НИЖНИЙ УГОЛ: Мини-баннер «ГАЧА» (как в Cookie Run: Kingdom) + рисованная «ЛАВКА» -->
     <div class="hud-br">
-      <button id="btn-gacha" class="btn-gacha-fab" type="button" title="Дачная Гача: выбей пазлы бабок за Золотые клубки!">
-        <span class="gacha-fab-shine" aria-hidden="true"></span>
-        <span class="gacha-fab-ico" data-ico="gacha"></span>
-        <span class="gacha-fab-text">
-          <span class="gacha-fab-label">Гача</span>
-          <span class="gacha-fab-sub" id="gacha-fab-sub">Пазлы</span>
+      <button id="btn-gacha" class="btn-gacha-minibanner" type="button" title="Дачная Гача: крути пазлы бабок за Золотые клубки!">
+        <span class="gacha-mb-bg" aria-hidden="true"></span>
+        <img class="gacha-mb-hero" src="/assets/furious-idle.png" alt="" aria-hidden="true" />
+        <span class="gacha-mb-top-tag">ЛЕГ</span>
+        <span class="gacha-mb-ribbon">
+          <span class="gacha-mb-title">ГАЧА</span>
+          <span class="gacha-mb-cost">
+            <span class="gacha-mb-yarn" data-ico="crystal"></span>
+            <span id="gacha-fab-sub">0</span>
+          </span>
         </span>
         <span id="gacha-badge" class="gacha-badge hidden">!</span>
       </button>
 
-      <button id="btn-shop" class="btn-shop-fab" type="button">
-        <span class="shop-fab-ico" data-ico="shop"></span>
-        <span class="shop-fab-label">Лавка</span>
+      <button id="btn-shop" class="btn-shop-fab" type="button" title="Лавка Бабки: улучшения и отряд">
+        <img class="shop-fab-art" src="/assets/shop-stall-icon.png" alt="" aria-hidden="true" />
+        <span class="shop-fab-ribbon">Лавка</span>
         <span id="shop-badge" class="shop-badge hidden">!</span>
       </button>
     </div>
@@ -352,8 +356,9 @@
       <!-- Основное тело: режим баннера ИЛИ режим театральной анимации -->
       <div id="gacha-body" class="crk-gacha-body"></div>
 
-      <!-- Театральная 60fps сцена крутки: кошка играет с клубком -> дверь -> силуэт -> ВАУ! -->
+      <!-- Театральная видео-сцена крутки: MP4 ролик (кошка + клубок + дверь) -> Силуэт -> ВАУ! -->
       <div id="gacha-anim-stage" class="gacha-anim-stage hidden">
+        <video id="gacha-summon-video" class="gacha-summon-video" src="/assets/gacha-summon.mp4" preload="auto" muted playsinline></video>
         <canvas id="gacha-anim-canvas"></canvas>
         <button id="btn-gacha-skip" class="btn-gacha-skip" type="button">Пропустить &gt;&gt;</button>
         <div id="gacha-reveal-overlay" class="gacha-reveal-overlay hidden"></div>

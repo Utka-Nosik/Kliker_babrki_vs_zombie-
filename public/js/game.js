@@ -525,6 +525,7 @@
   const gachaBalanceVal = document.getElementById('gacha-balance-val');
   const gachaBody = document.getElementById('gacha-body');
   const gachaAnimStage = document.getElementById('gacha-anim-stage');
+  const gachaSummonVideo = document.getElementById('gacha-summon-video');
   const gachaAnimCanvas = document.getElementById('gacha-anim-canvas');
   const btnGachaSkip = document.getElementById('btn-gacha-skip');
   const gachaRevealOverlay = document.getElementById('gacha-reveal-overlay');
@@ -683,7 +684,7 @@
       gachaBadge.classList.toggle('hidden', bal < GACHA_COST_1);
     }
     if (gachaFabSub) {
-      gachaFabSub.textContent = bal >= GACHA_COST_1 ? `${formatNum(bal)} кл.` : 'Пазлы';
+      gachaFabSub.textContent = formatNum(bal);
     }
     if (gachaBalanceVal) {
       gachaBalanceVal.textContent = formatNum(bal);
@@ -759,6 +760,14 @@
     if (gachaAnimRafId) {
       cancelAnimationFrame(gachaAnimRafId);
       gachaAnimRafId = null;
+    }
+    if (gachaSummonVideo) {
+      try {
+        gachaSummonVideo.pause();
+        gachaSummonVideo.currentTime = 0;
+      } catch {
+        // ignore
+      }
     }
     gachaAnim = null;
     if (gachaAnimStage) gachaAnimStage.classList.add('hidden');
@@ -968,10 +977,10 @@
       lastTs: performance.now(),
       batPlayed: false,
       doorPlayed: false,
+      videoPausedForSil: false,
       revealPlayed: false,
       multiGridShown: false,
       particles: [],
-      burstSpawned: false,
     };
 
     if (gachaBody) gachaBody.classList.add('hidden');
@@ -981,6 +990,19 @@
     }
     gachaAnimStage.classList.remove('hidden');
     if (btnGachaSkip) btnGachaSkip.classList.remove('hidden');
+
+    // Запускаем настоящий MP4 видеоролик катсцены (кошка играет -> толкает клубок -> влетает в дверь -> свет!)
+    if (gachaSummonVideo) {
+      try {
+        gachaSummonVideo.pause();
+        gachaSummonVideo.currentTime = 0;
+        gachaSummonVideo.style.opacity = '1';
+        const p = gachaSummonVideo.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {
+        // fallback handled smoothly on canvas
+      }
+    }
 
     sfxGachaCatPlay(isHighRarity);
 
@@ -1023,398 +1045,224 @@
       gctx.restore();
     };
 
+    const SIL_START = 2.78;
+    const REVEAL_TIME = 3.78;
+
     const tick = (now) => {
       if (!gachaAnim) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - gachaAnim.lastTs) / 1000));
-      gachaAnim.lastTs = now;
-      gachaAnim.t += dt;
+      try {
+        const dt = Math.min(0.05, Math.max(0.001, (now - gachaAnim.lastTs) / 1000));
+        gachaAnim.lastTs = now;
 
-      const t = gachaAnim.t;
-      const rect = gachaAnimStage.getBoundingClientRect();
-      const W = Math.max(640, Math.round(rect.width || 840));
-      const H = Math.max(360, Math.round(rect.height || 472));
-      if (gachaAnimCanvas.width !== W || gachaAnimCanvas.height !== H) {
-        gachaAnimCanvas.width = W;
-        gachaAnimCanvas.height = H;
-      }
-
-      const gctx = gachaAnimCanvas.getContext('2d');
-      gctx.clearRect(0, 0, W, H);
-
-      // Координаты ключевых зон фона gacha-scene-bg.jpg
-      const doorL = W * 0.412;
-      const doorR = W * 0.588;
-      const doorT = H * 0.228;
-      const doorB = H * 0.762;
-      const doorW = doorR - doorL;
-      const doorH = doorB - doorT;
-      const doorCX = W * 0.5;
-      const doorCY = H * 0.495;
-
-      const catX = W * 0.235;
-      const catFeetY = H * 0.905;
-      const yarnBaseX = W * 0.362;
-      const yarnBaseY = H * 0.835;
-
-      // Триггеры фаз анимации и звука
-      if (t >= 1.05 && !gachaAnim.batPlayed) {
-        gachaAnim.batPlayed = true;
-        sfxGachaCatBat();
-        spawnGachaSparks(yarnBaseX, yarnBaseY, 16, 170, ['#fde047', '#fffbeb', gachaAnim.theme.glow]);
-      }
-      if (t >= 1.75 && !gachaAnim.doorPlayed) {
-        gachaAnim.doorPlayed = true;
-        sfxGachaDoorBoom(gachaAnim.featuredDrop.rarity);
-        spawnGachaSparks(doorCX, doorCY, gachaAnim.isHighRarity ? 42 : 24, 290, gachaAnim.theme.sparks);
-      }
-      if (t >= 2.85 && !gachaAnim.revealPlayed) {
-        gachaAnim.revealPlayed = true;
-        sfxGachaReveal(gachaAnim.featuredDrop.rarity);
-        spawnGachaSparks(W * 0.5, H * 0.48, gachaAnim.isHighRarity ? 75 : 44, 420, gachaAnim.theme.sparks);
-        // Озвучка бабки при выпадении Эпика, Супер-Эпика или Легендарной!
-        if (gachaAnim.isHighRarity && gachaAnim.featuredDrop.hero.voiceAudio && !soundMuted) {
-          try {
-            const v = gachaAnim.featuredDrop.hero.voiceAudio;
-            v.currentTime = 0;
-            v.volume = 0.72;
-            v.play().catch(() => {});
-          } catch {
-            // ignore
-          }
+        // Синхронизируем таймер с видео во время ролика (или идём по dt, если видео на паузе/не успело стартовать)
+        if (
+          gachaSummonVideo &&
+          !gachaAnim.videoPausedForSil &&
+          gachaAnim.t < SIL_START &&
+          !gachaSummonVideo.paused &&
+          gachaSummonVideo.currentTime > 0
+        ) {
+          gachaAnim.t = Math.max(gachaAnim.t, gachaSummonVideo.currentTime);
+        } else {
+          gachaAnim.t += dt;
         }
-        showGachaRevealOverlay(gachaAnim, false);
-      }
 
-      // Для 5x крутки автоматически переходим к вееру всех 5 наград через 1.75с после ВАУ (если игрок сам не нажал раньше)
-      if (gachaAnim.drops.length > 1 && gachaAnim.revealPlayed && !gachaAnim.multiGridShown && t >= 4.65) {
-        gachaAnim.multiGridShown = true;
-        showGachaRevealOverlay(gachaAnim, true);
-      }
-
-      // Лёгкое кинематографичное дрожание камеры при ударе клубка в проём и на вспышке ВАУ!
-      let shakeX = 0;
-      let shakeY = 0;
-      if (t >= 1.75 && t < 2.15) {
-        const s = (1 - (t - 1.75) / 0.4) * (gachaAnim.isHighRarity ? 10 : 5);
-        shakeX = (Math.random() - 0.5) * s * 2;
-        shakeY = (Math.random() - 0.5) * s * 2;
-      } else if (t >= 2.85 && t < 3.2) {
-        const s = (1 - (t - 2.85) / 0.35) * (gachaAnim.isHighRarity ? 14 : 7);
-        shakeX = (Math.random() - 0.5) * s * 2;
-        shakeY = (Math.random() - 0.5) * s * 2;
-      }
-
-      // Плавный кинематографичный наезд камеры к дверному проёму на фазе силуэта!
-      let camZoom = 1.0;
-      if (t >= 1.75 && t < 2.85) {
-        const p = Math.min(1, (t - 1.75) / 1.1);
-        camZoom = 1 + 0.14 * (p * p * (3 - 2 * p));
-      } else if (t >= 2.85) {
-        camZoom = 1.1;
-      }
-
-      gctx.save();
-      gctx.translate(W * 0.5 + shakeX, H * 0.5 + shakeY);
-      gctx.scale(camZoom, camZoom);
-      gctx.translate(-W * 0.5, -H * 0.5);
-
-      // 1. Фон уютной дачной веранды с дверью
-      const bgImg = window.SPRITES && window.SPRITES.gachaBg;
-      if (bgImg && bgImg.complete && bgImg.naturalWidth) {
-        gctx.drawImage(bgImg, 0, 0, W, H);
-      } else {
-        const fallback = gctx.createLinearGradient(0, 0, 0, H);
-        fallback.addColorStop(0, '#4a2511');
-        fallback.addColorStop(1, '#241206');
-        gctx.fillStyle = fallback;
-        gctx.fillRect(0, 0, W, H);
-      }
-
-      // 2. Волшебный свет внутри дверного проёма (нарастает в Фазе 3!)
-      if (t >= 1.72) {
-        const doorP = Math.min(1, (t - 1.72) / 0.65);
-        gctx.save();
-        // Свечение внутри самого проёма
-        const dGrad = gctx.createRadialGradient(doorCX, doorCY, 6, doorCX, doorCY, doorH * 0.78);
-        dGrad.addColorStop(0, '#ffffff');
-        dGrad.addColorStop(0.32, gachaAnim.theme.bright);
-        dGrad.addColorStop(0.7, gachaAnim.theme.beam);
-        dGrad.addColorStop(1, 'rgba(0,0,0,0)');
-        gctx.globalAlpha = Math.min(1, doorP * 1.15);
-        gctx.fillStyle = dGrad;
-        gctx.fillRect(doorL - 6, doorT - 6, doorW + 12, doorH + 12);
-
-        // Трапециевидная дорожка света из открытой двери прямо на деревянный пол!
-        const spill = gctx.createLinearGradient(doorCX, doorB, doorCX, H);
-        spill.addColorStop(0, gachaAnim.theme.beam);
-        spill.addColorStop(1, 'rgba(0,0,0,0)');
-        gctx.globalAlpha = doorP * 0.65;
-        gctx.fillStyle = spill;
-        gctx.beginPath();
-        gctx.moveTo(doorL, doorB);
-        gctx.lineTo(doorR, doorB);
-        gctx.lineTo(doorR + W * 0.14, H);
-        gctx.lineTo(doorL - W * 0.14, H);
-        gctx.closePath();
-        gctx.fill();
-
-        // Вращающиеся лучи редкости, вырывающиеся из дверного проёма!
-        gctx.translate(doorCX, doorCY);
-        gctx.rotate(t * (gachaAnim.isHighRarity ? 1.15 : 0.65));
-        const rayCount = gachaAnim.isHighRarity ? 14 : 9;
-        for (let i = 0; i < rayCount; i++) {
-          const a = (i / rayCount) * Math.PI * 2;
-          gctx.save();
-          gctx.rotate(a);
-          const rg = gctx.createLinearGradient(0, 0, W * 0.55, 0);
-          rg.addColorStop(0, i % 2 === 0 ? '#ffffff' : gachaAnim.theme.glow);
-          rg.addColorStop(0.45, gachaAnim.theme.beam);
-          rg.addColorStop(1, 'rgba(255,255,255,0)');
-          gctx.globalAlpha = doorP * (t >= 2.85 ? 0.58 : 0.36);
-          gctx.fillStyle = rg;
-          gctx.beginPath();
-          gctx.moveTo(0, 0);
-          gctx.lineTo(W * 0.55, -W * 0.045);
-          gctx.lineTo(W * 0.55, W * 0.045);
-          gctx.closePath();
-          gctx.fill();
-          gctx.restore();
+        const t = gachaAnim.t;
+        const rect = gachaAnimStage.getBoundingClientRect();
+        const W = Math.max(640, Math.round(rect.width || 840));
+        const H = Math.max(360, Math.round(rect.height || 472));
+        if (gachaAnimCanvas.width !== W || gachaAnimCanvas.height !== H) {
+          gachaAnimCanvas.width = W;
+          gachaAnimCanvas.height = H;
         }
-        gctx.restore();
-      }
 
-      // 3. Бабушкина рыжая кошка на половике (Фаза 1: играет с клубком, Фаза 2+: толкнула лапкой и радуется!)
-      if (t < 2.85) {
-        const catFade = t > 2.25 ? Math.max(0, 1 - (t - 2.25) / 0.55) : 1;
-        const isBatPose = t >= 1.05;
-        const catImg = isBatPose
-          ? (window.SPRITES && window.SPRITES.gachaCatBat)
-          : (window.SPRITES && window.SPRITES.gachaCatPlay);
+        const gctx = gachaAnimCanvas.getContext('2d');
+        gctx.clearRect(0, 0, W, H);
 
-        if (catImg && catImg.complete && catImg.naturalWidth && catFade > 0.01) {
-          gctx.save();
-          gctx.globalAlpha = catFade;
-          const catH = H * 0.33;
-          const catW = catH * (catImg.naturalWidth / catImg.naturalHeight);
-          let bounceY = 0;
-          let tilt = 0;
-          let sx = 1;
-          let sy = 1;
-          if (!isBatPose) {
-            // Игриво пружинит и перебирает лапками перед клубком!
-            const playWave = Math.sin(t * 11.5);
-            bounceY = -Math.abs(playWave) * 7;
-            tilt = Math.sin(t * 6.2) * 0.04;
-            sx = 1 + playWave * 0.035;
-            sy = 1 - playWave * 0.035;
+        // Запасной фон на случай, если браузер ещё подгружает MP4
+        const videoReady = gachaSummonVideo && gachaSummonVideo.readyState >= 2;
+        if (!videoReady) {
+          const bgImg = window.SPRITES && window.SPRITES.gachaBg;
+          if (bgImg && bgImg.complete && bgImg.naturalWidth) {
+            gctx.drawImage(bgImg, 0, 0, W, H);
           } else {
-            // Упругий толчок лапкой (squish & stretch)!
-            const batP = Math.min(1, (t - 1.05) / 0.25);
-            const pop = Math.sin(batP * Math.PI);
-            bounceY = -pop * 14;
-            tilt = -0.06 + pop * 0.1;
-            sx = 1 + pop * 0.08;
-            sy = 1 - pop * 0.06;
+            const fb = gctx.createLinearGradient(0, 0, 0, H);
+            fb.addColorStop(0, '#4a2511');
+            fb.addColorStop(1, '#241206');
+            gctx.fillStyle = fb;
+            gctx.fillRect(0, 0, W, H);
           }
-
-          // Мягкая тень под кошкой на половике
-          gctx.fillStyle = 'rgba(28, 12, 4, 0.32)';
-          gctx.beginPath();
-          gctx.ellipse(catX, catFeetY - 4, catW * 0.38, 11, 0, 0, Math.PI * 2);
-          gctx.fill();
-
-          gctx.translate(catX, catFeetY + bounceY);
-          gctx.rotate(tilt);
-          gctx.scale(sx, sy);
-          gctx.drawImage(catImg, -catW * 0.5, -catH, catW, catH);
-
-          // CRK-фишка предвкушения: если выпала Эпик+ или Легендарная, у кошки сверкают звёздочки в глазах!
-          if (!isBatPose && gachaAnim.isHighRarity && t >= 0.45) {
-            const glint = Math.sin((t - 0.45) * 14) * 0.5 + 0.5;
-            drawStarShape(gctx, catW * 0.17, -catH * 0.51, 9 + glint * 6, t * 5, gachaAnim.theme.bright, 0.92);
-            drawStarShape(gctx, catW * 0.31, -catH * 0.52, 8 + glint * 5, -t * 5, gachaAnim.theme.glow, 0.9);
-          }
-          gctx.restore();
         }
-      }
 
-      // 4. Золотой клубок: сначала катается перед кошкой, затем со шлейфом нити летит прямо в дверной проём!
-      if (t < 1.78) {
-        let yx = yarnBaseX;
-        let yy = yarnBaseY;
-        let yr = Math.max(15, H * 0.044);
-        let yrot = t * 5.2;
-
-        if (t < 1.05) {
-          // Кошка игриво подбивает клубок туда-сюда
-          const roll = Math.sin(t * 9.5);
-          yx = yarnBaseX + roll * 14;
-          yy = yarnBaseY - Math.abs(Math.sin(t * 11.5)) * 8;
-          yrot = roll * 2.2 + t * 3;
-          if (gachaAnim.isHighRarity && Math.random() < 0.35) {
-            spawnGachaSparks(yx, yy, 1, 80, gachaAnim.theme.sparks);
+        // Триггеры звука и событий строго по таймкодам MP4-ролика!
+        if (t >= 1.0 && !gachaAnim.batPlayed) {
+          gachaAnim.batPlayed = true;
+          sfxGachaCatBat();
+          spawnGachaSparks(W * 0.54, H * 0.56, 18, 180, ['#fde047', '#fffbeb', gachaAnim.theme.glow]);
+        }
+        if (t >= 2.26 && !gachaAnim.doorPlayed) {
+          gachaAnim.doorPlayed = true;
+          sfxGachaDoorBoom(gachaAnim.featuredDrop.rarity);
+          spawnGachaSparks(W * 0.5, H * 0.5, gachaAnim.isHighRarity ? 44 : 24, 310, gachaAnim.theme.sparks);
+        }
+        if (t >= SIL_START && !gachaAnim.videoPausedForSil) {
+          gachaAnim.videoPausedForSil = true;
+          if (gachaSummonVideo) {
+            try {
+              gachaSummonVideo.pause();
+            } catch {
+              // ignore
+            }
           }
-        } else {
-          // Толчок лапкой -> полёт по высокой дуге прямо в открытый дверной проём!
-          const p = Math.min(1, (t - 1.05) / 0.72);
-          const ease = 1 - Math.pow(1 - p, 2.2);
-          yx = yarnBaseX + (doorCX - yarnBaseX) * ease;
-          const linearY = yarnBaseY + (doorCY - yarnBaseY) * ease;
-          const arcLift = Math.sin(p * Math.PI) * (H * 0.24);
-          yy = linearY - arcLift;
-          yr = Math.max(10, H * 0.044 * (1 - p * 0.42));
-          yrot = 10 + p * 24;
+        }
+        if (t >= REVEAL_TIME && !gachaAnim.revealPlayed) {
+          gachaAnim.revealPlayed = true;
+          sfxGachaReveal(gachaAnim.featuredDrop.rarity);
+          spawnGachaSparks(W * 0.5, H * 0.48, gachaAnim.isHighRarity ? 76 : 42, 430, gachaAnim.theme.sparks);
+          // Фирменный голос выпавшей бабки при Эпик / Супер-Эпик / Легендарной!
+          if (gachaAnim.isHighRarity && gachaAnim.featuredDrop.hero.voiceAudio && soundMode !== 'muted') {
+            try {
+              const v = gachaAnim.featuredDrop.hero.voiceAudio;
+              v.currentTime = 0;
+              v.volume = 0.72;
+              v.play().catch(() => {});
+            } catch {
+              // ignore
+            }
+          }
+          showGachaRevealOverlay(gachaAnim, false);
+        }
 
-          // Светящаяся золотая нить-шлейф, тянущаяся за улетающим клубком!
+        // Для 5x крутки автоматически раскрываем веер всех 5 карточек через 1.7с после главного ВАУ!
+        if (gachaAnim.drops.length > 1 && gachaAnim.revealPlayed && !gachaAnim.multiGridShown && t >= REVEAL_TIME + 1.7) {
+          gachaAnim.multiGridShown = true;
+          showGachaRevealOverlay(gachaAnim, true);
+        }
+
+        // Окрашивание света в дверном проёме в цвет редкости выпавшей бабки (поверх MP4-кадра двери!)
+        if (t >= 2.26) {
+          const glowP = Math.min(1, (t - 2.26) / 0.6);
+          const doorCX = W * 0.5;
+          const doorCY = H * 0.5;
+          const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.56 : 0.44);
+          const rg = gctx.createRadialGradient(doorCX, doorCY, 10, doorCX, doorCY, rad);
+          rg.addColorStop(0, '#ffffff');
+          rg.addColorStop(0.28, gachaAnim.theme.bright);
+          rg.addColorStop(0.62, gachaAnim.theme.beam);
+          rg.addColorStop(1, 'rgba(0,0,0,0)');
           gctx.save();
-          gctx.strokeStyle = '#fde047';
-          gctx.lineWidth = Math.max(2.5, 4.5 * (1 - p * 0.5));
-          gctx.lineCap = 'round';
-          gctx.shadowColor = gachaAnim.theme.glow;
-          gctx.shadowBlur = 12;
-          gctx.beginPath();
-          gctx.moveTo(yarnBaseX - 18, yarnBaseY + 6);
-          gctx.quadraticCurveTo(
-            (yarnBaseX + yx) * 0.5 - 24,
-            (yarnBaseY + yy) * 0.5 - arcLift * 0.65,
-            yx,
-            yy
-          );
-          gctx.stroke();
+          gctx.globalAlpha = glowP * (t >= REVEAL_TIME ? 0.72 : 0.62);
+          gctx.fillStyle = rg;
+          gctx.fillRect(0, 0, W, H);
           gctx.restore();
-
-          if (Math.random() < 0.65) {
-            spawnGachaSparks(yx, yy, 2, 110, gachaAnim.theme.sparks);
-          }
         }
 
-        drawAnimatedGoldenYarn(gctx, yx, yy, yr, yrot, gachaAnim.isHighRarity ? gachaAnim.theme.glow : '#fde047');
-      }
+        // Универсальный СИЛУЭТ выпавшей бабки в дверном проёме (SIL_START .. REVEAL_TIME) -> Полноцветное «ВАУ!»!
+        if (t >= SIL_START && gachaAnim.heroSprite && gachaAnim.heroSprite.complete && gachaAnim.heroSprite.naturalWidth) {
+          const img = gachaAnim.heroSprite;
+          const aspect = img.naturalWidth / img.naturalHeight;
 
-      // 5. Универсальный СИЛУЭТ бабки в дверном проёме (Фаза 3: 1.82с..2.85с) -> Полноцветное «ВАУ!» (Фаза 4: 2.85с+)!
-      if (t >= 1.82 && gachaAnim.heroSprite && gachaAnim.heroSprite.complete && gachaAnim.heroSprite.naturalWidth) {
-        const img = gachaAnim.heroSprite;
-        const aspect = img.naturalWidth / img.naturalHeight;
+          if (t < REVEAL_TIME) {
+            const sp = Math.min(1, (t - SIL_START) / (REVEAL_TIME - SIL_START));
+            const smooth = sp * sp * (3 - 2 * sp);
+            const silH = H * (0.42 + smooth * 0.2);
+            const silW = silH * aspect;
+            const silX = W * 0.5;
+            const silFeetY = H * 0.80 - Math.abs(Math.sin(sp * Math.PI * 2.5)) * 6;
+            const silCanvas = getHeroSilhouetteCanvas(gachaAnim.featuredDrop.hero.id, img);
 
-        if (t < 2.85) {
-          // ФАЗА СИЛУЭТА: загадочный силуэт шагает вперёд из сияющего дверного проёма!
-          const sp = Math.min(1, (t - 1.82) / 1.03);
-          const smooth = sp * sp * (3 - 2 * sp);
-          const silH = doorH * (0.56 + smooth * 0.42);
-          const silW = silH * aspect;
-          const silX = doorCX;
-          const silFeetY = doorB - doorH * 0.04 + smooth * (H * 0.05) - Math.abs(Math.sin(sp * Math.PI * 3)) * 5;
-          const silCanvas = getHeroSilhouetteCanvas(gachaAnim.featuredDrop.hero.id, img);
+            if (silCanvas) {
+              gctx.save();
+              gctx.globalAlpha = Math.min(1, sp * 2.4);
+              gctx.shadowColor = gachaAnim.theme.bright;
+              gctx.shadowBlur = 24 + smooth * 26;
+              gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
+              gctx.shadowColor = gachaAnim.theme.glow;
+              gctx.shadowBlur = 12;
+              gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
+              gctx.restore();
+            }
 
-          if (silCanvas) {
+            // Энергетическое кольцо перед раскрытием
+            if (sp > 0.45) {
+              const rp = (sp - 0.45) / 0.55;
+              gctx.save();
+              gctx.strokeStyle = gachaAnim.theme.bright;
+              gctx.lineWidth = 4 * (1 - rp * 0.4);
+              gctx.globalAlpha = (1 - rp) * 0.85;
+              gctx.beginPath();
+              gctx.arc(W * 0.5, H * 0.5, 28 + rp * H * 0.46, 0, Math.PI * 2);
+              gctx.stroke();
+              gctx.restore();
+            }
+          } else if (!gachaAnim.multiGridShown) {
+            // ФАЗА «ВАУ!»: полноцветная героиня по центру на мягком сиянии редкости!
+            const revT = t - REVEAL_TIME;
+            const popScale = revT < 0.25 ? 0.72 + (revT / 0.25) * 0.34 : 1.0 + Math.sin(revT * 3.2) * 0.022;
+            const heroH = H * 0.56 * Math.min(1.06, popScale);
+            const heroW = heroH * aspect;
+            const heroX = W * 0.5;
+            const heroCY = H * 0.52;
+
             gctx.save();
-            gctx.globalAlpha = Math.min(1, sp * 2.2);
-            // Светящийся контровой ореол редкости вокруг силуэта!
-            gctx.shadowColor = gachaAnim.theme.bright;
-            gctx.shadowBlur = 22 + smooth * 26;
-            gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
             gctx.shadowColor = gachaAnim.theme.glow;
-            gctx.shadowBlur = 12;
-            gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
+            gctx.shadowBlur = gachaAnim.isHighRarity ? 28 : 16;
+            gctx.drawImage(img, heroX - heroW * 0.5, heroCY - heroH * 0.52, heroW, heroH);
             gctx.restore();
-          }
 
-          // Нарастающее пульсирующее кольцо энергии перед самой вспышкой
-          if (sp > 0.45) {
-            const rp = (sp - 0.45) / 0.55;
+            if (Math.random() < (gachaAnim.isHighRarity ? 0.35 : 0.16)) {
+              spawnGachaSparks(
+                heroX + (Math.random() - 0.5) * heroW * 1.1,
+                heroCY + (Math.random() - 0.5) * heroH * 0.8,
+                1,
+                65,
+                gachaAnim.theme.sparks
+              );
+            }
+          }
+        }
+
+        // Частицы-звёздочки поверх видео
+        for (let i = gachaAnim.particles.length - 1; i >= 0; i--) {
+          const pt = gachaAnim.particles[i];
+          pt.life -= dt;
+          if (pt.life <= 0) {
+            gachaAnim.particles.splice(i, 1);
+            continue;
+          }
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vy += 120 * dt;
+          pt.rot += pt.vrot * dt;
+          const alpha = Math.min(1, pt.life / 0.35);
+          if (pt.star) {
+            drawStarShape(gctx, pt.x, pt.y, pt.size, pt.rot, pt.color, alpha);
+          } else {
             gctx.save();
-            gctx.strokeStyle = gachaAnim.theme.bright;
-            gctx.lineWidth = 4 * (1 - rp * 0.4);
-            gctx.globalAlpha = (1 - rp) * 0.85;
+            gctx.globalAlpha = alpha;
+            gctx.fillStyle = pt.color;
             gctx.beginPath();
-            gctx.arc(doorCX, doorCY, 24 + rp * doorH * 0.72, 0, Math.PI * 2);
-            gctx.stroke();
+            gctx.arc(pt.x, pt.y, pt.size * 0.55, 0, Math.PI * 2);
+            gctx.fill();
             gctx.restore();
           }
-        } else if (!gachaAnim.multiGridShown) {
-          // ФАЗА «ВАУ!»: полноцветная бабка во всей красе по центру сцены!
-          const revT = t - 2.85;
-          const popScale = revT < 0.25 ? 0.72 + (revT / 0.25) * 0.36 : 1.0 + Math.sin(revT * 3.2) * 0.025;
-          const heroH = H * 0.52 * Math.min(1.08, popScale);
-          const heroW = heroH * aspect;
-          const heroX = W * 0.5;
-          const heroCY = H * 0.52;
+        }
 
-          // Светящийся ореол за бабкой
-          gctx.save();
-          const halo = gctx.createRadialGradient(heroX, heroCY, 12, heroX, heroCY, heroH * 0.82);
-          halo.addColorStop(0, '#ffffff');
-          halo.addColorStop(0.35, gachaAnim.theme.bright);
-          halo.addColorStop(0.72, gachaAnim.theme.beam);
-          halo.addColorStop(1, 'rgba(0,0,0,0)');
-          gctx.globalAlpha = 0.78;
-          gctx.fillStyle = halo;
-          gctx.beginPath();
-          gctx.arc(heroX, heroCY, heroH * 0.82, 0, Math.PI * 2);
-          gctx.fill();
-
-          // Сама бабка в полном цвете!
+        // Белая вспышка на «ВАУ!»
+        if (t >= REVEAL_TIME && t < REVEAL_TIME + 0.55) {
+          const fa = Math.pow(1 - (t - REVEAL_TIME) / 0.55, 1.8);
+          gctx.fillStyle = '#ffffff';
+          gctx.globalAlpha = Math.max(0, fa);
+          gctx.fillRect(0, 0, W, H);
           gctx.globalAlpha = 1;
-          gctx.shadowColor = gachaAnim.theme.glow;
-          gctx.shadowBlur = gachaAnim.isHighRarity ? 26 : 14;
-          gctx.drawImage(img, heroX - heroW * 0.5, heroCY - heroH * 0.52, heroW, heroH);
-          gctx.restore();
-
-          // Бесконечные парящие звёздочки вокруг героини
-          if (Math.random() < (gachaAnim.isHighRarity ? 0.35 : 0.16)) {
-            spawnGachaSparks(
-              heroX + (Math.random() - 0.5) * heroW * 1.1,
-              heroCY + (Math.random() - 0.5) * heroH * 0.8,
-              1,
-              65,
-              gachaAnim.theme.sparks
-            );
-          }
         }
-      }
-
-      // 6. Обновление и рендер всех звёздочек/искр сцены
-      for (let i = gachaAnim.particles.length - 1; i >= 0; i--) {
-        const pt = gachaAnim.particles[i];
-        pt.life -= dt;
-        if (pt.life <= 0) {
-          gachaAnim.particles.splice(i, 1);
-          continue;
+      } catch (err) {
+        console.error('Gacha anim error:', err);
+        if (gachaAnim && !gachaAnim.revealPlayed) {
+          gachaAnim.revealPlayed = true;
+          showGachaRevealOverlay(gachaAnim, gachaAnim.drops.length > 1);
         }
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.vy += 120 * dt;
-        pt.rot += pt.vrot * dt;
-        const alpha = Math.min(1, pt.life / 0.35);
-        if (pt.star) {
-          drawStarShape(gctx, pt.x, pt.y, pt.size, pt.rot, pt.color, alpha);
-        } else {
-          gctx.save();
-          gctx.globalAlpha = alpha;
-          gctx.fillStyle = pt.color;
-          gctx.beginPath();
-          gctx.arc(pt.x, pt.y, pt.size * 0.55, 0, Math.PI * 2);
-          gctx.fill();
-          gctx.restore();
-        }
-      }
-
-      gctx.restore(); // конец camZoom + shake
-
-      // 7. Ослепительные вспышки-переходы (на ударе в проём 1.75с и главном «ВАУ!» 2.85с!)
-      if (t >= 1.75 && t < 2.08) {
-        const fa = (1 - (t - 1.75) / 0.33) * 0.55;
-        gctx.fillStyle = gachaAnim.theme.bright;
-        gctx.globalAlpha = Math.max(0, fa);
-        gctx.fillRect(0, 0, W, H);
-        gctx.globalAlpha = 1;
-      }
-      if (t >= 2.85 && t < 3.45) {
-        const fa = Math.pow(1 - (t - 2.85) / 0.6, 1.8);
-        gctx.fillStyle = '#ffffff';
-        gctx.globalAlpha = Math.max(0, fa);
-        gctx.fillRect(0, 0, W, H);
-        gctx.globalAlpha = 1;
+        return;
       }
 
       gachaAnimRafId = requestAnimationFrame(tick);
@@ -1427,8 +1275,19 @@
     if (!gachaAnim) return;
     gachaAnim.batPlayed = true;
     gachaAnim.doorPlayed = true;
-    if (gachaAnim.t < 2.85) {
-      gachaAnim.t = 2.86;
+    gachaAnim.videoPausedForSil = true;
+    if (gachaSummonVideo) {
+      try {
+        gachaSummonVideo.pause();
+        if (isFinite(gachaSummonVideo.duration) && gachaSummonVideo.duration > 0.3) {
+          gachaSummonVideo.currentTime = Math.max(0, gachaSummonVideo.duration - 0.15);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (gachaAnim.t < 3.78) {
+      gachaAnim.t = 3.79;
     } else if (gachaAnim.drops.length > 1 && !gachaAnim.multiGridShown) {
       gachaAnim.multiGridShown = true;
       showGachaRevealOverlay(gachaAnim, true);
@@ -1514,7 +1373,7 @@
 
     if (gachaActiveBanner === 'skins') {
       stage.innerHTML = `
-        <div class="crk-banner-rays"></div>
+        <div class="crk-banner-glow"></div>
         <div class="crk-skins-teaser">
           <span class="rarity-pill rarity-ancient">СКОРО</span>
           <h3>Модный бутик бабок</h3>
@@ -1525,7 +1384,7 @@
       `;
     } else {
       stage.innerHTML = `
-        <div class="crk-banner-rays"></div>
+        <div class="crk-banner-glow"></div>
         <div class="crk-banner-head">
           <div class="crk-banner-headline">
             <div class="crk-banner-tag-row">
@@ -1543,7 +1402,6 @@
         </div>
 
         <div class="crk-banner-heroes-row">
-          <img class="crk-banner-cat-peek" src="/assets/gacha-cat-play.png" alt="Кошка Мурка" />
           <div class="crk-showcase-hero hero-side">
             <img src="/assets/sova-idle.png" alt="Думала Сова" />
             <span class="rarity-pill rarity-super_epic" style="font-size:9px;padding:1px 6px;">Супер-эпик</span>
