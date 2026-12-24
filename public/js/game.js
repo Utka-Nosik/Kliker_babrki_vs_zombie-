@@ -770,7 +770,11 @@
       }
     }
     gachaAnim = null;
-    if (gachaAnimStage) gachaAnimStage.classList.add('hidden');
+    if (gachaAnimStage) {
+      gachaAnimStage.style.transform = '';
+      gachaAnimStage.style.boxShadow = '';
+      gachaAnimStage.classList.add('hidden');
+    }
     if (gachaRevealOverlay) {
       gachaRevealOverlay.classList.add('hidden');
       gachaRevealOverlay.innerHTML = '';
@@ -967,20 +971,36 @@
       heroSprite = tmp;
     }
 
+    const rarityKey = featured.rarity || 'rare';
+    const isSuperEpic = rarityKey === 'super_epic';
+    const isLegendTier = rarityKey === 'legendary' || rarityKey === 'ancient';
+    const SIL_START = 2.74;
+    const tensionDur = isLegendTier ? 1.85 : isSuperEpic ? 1.45 : isHighRarity ? 1.15 : 0.85;
+    const REVEAL_TIME = SIL_START + tensionDur;
+
     gachaAnim = {
       drops,
       featuredDrop: featured,
+      rarityKey,
       theme,
       isHighRarity,
+      isSuperEpic,
+      isLegendTier,
       heroSprite,
+      silStart: SIL_START,
+      revealTime: REVEAL_TIME,
       t: 0,
       lastTs: performance.now(),
       batPlayed: false,
       doorPlayed: false,
       videoPausedForSil: false,
+      upgradeFlashPlayed: false,
+      lastThunderT: 0,
       revealPlayed: false,
       multiGridShown: false,
       particles: [],
+      vortexParticles: [],
+      shockRings: [],
     };
 
     if (gachaBody) gachaBody.classList.add('hidden');
@@ -988,6 +1008,8 @@
       gachaRevealOverlay.classList.add('hidden');
       gachaRevealOverlay.innerHTML = '';
     }
+    gachaAnimStage.style.transform = '';
+    gachaAnimStage.style.boxShadow = '';
     gachaAnimStage.classList.remove('hidden');
     if (btnGachaSkip) btnGachaSkip.classList.remove('hidden');
 
@@ -1016,11 +1038,11 @@
           y,
           vx: Math.cos(ang) * spd,
           vy: Math.sin(ang) * spd - 35,
-          size: 3 + Math.random() * 6,
+          size: 3 + Math.random() * 6.5,
           color: colors[i % colors.length],
-          life: 0.65 + Math.random() * 0.65,
-          maxLife: 1.3,
-          star: Math.random() < 0.6,
+          life: 0.65 + Math.random() * 0.7,
+          maxLife: 1.35,
+          star: Math.random() < 0.62,
           rot: Math.random() * Math.PI * 2,
           vrot: (Math.random() - 0.5) * 9,
         });
@@ -1045,8 +1067,37 @@
       gctx.restore();
     };
 
-    const SIL_START = 2.78;
-    const REVEAL_TIME = 3.78;
+    const drawLightningBolt = (gctx, x1, y1, x2, y2, color, width = 3) => {
+      const segs = 7;
+      const pts = [{ x: x1, y: y1 }];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      for (let i = 1; i < segs; i++) {
+        const f = i / segs;
+        const jitter = (Math.random() - 0.5) * len * 0.22;
+        pts.push({ x: x1 + dx * f + nx * jitter, y: y1 + dy * f + ny * jitter });
+      }
+      pts.push({ x: x2, y: y2 });
+
+      gctx.save();
+      gctx.lineCap = 'round';
+      gctx.lineJoin = 'round';
+      gctx.shadowColor = color;
+      gctx.shadowBlur = 18;
+      gctx.strokeStyle = color;
+      gctx.lineWidth = width * 2.1;
+      gctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? gctx.moveTo(p.x, p.y) : gctx.lineTo(p.x, p.y)));
+      gctx.stroke();
+
+      gctx.strokeStyle = '#ffffff';
+      gctx.lineWidth = Math.max(1.2, width * 0.85);
+      gctx.stroke();
+      gctx.restore();
+    };
 
     const tick = (now) => {
       if (!gachaAnim) return;
@@ -1102,8 +1153,8 @@
         }
         if (t >= 2.26 && !gachaAnim.doorPlayed) {
           gachaAnim.doorPlayed = true;
-          sfxGachaDoorBoom(gachaAnim.featuredDrop.rarity);
-          spawnGachaSparks(W * 0.5, H * 0.5, gachaAnim.isHighRarity ? 44 : 24, 310, gachaAnim.theme.sparks);
+          sfxGachaDoorBoom(gachaAnim.rarityKey);
+          spawnGachaSparks(W * 0.5, H * 0.5, gachaAnim.isLegendTier ? 56 : gachaAnim.isHighRarity ? 38 : 22, 320, gachaAnim.theme.sparks);
         }
         if (t >= SIL_START && !gachaAnim.videoPausedForSil) {
           gachaAnim.videoPausedForSil = true;
@@ -1115,10 +1166,87 @@
             }
           }
         }
+
+        // Определяем активную тему свечения (для Супер-Эпика первые 40% идёт пурпурный fake-out, затем ПРОРЫВ в розово-золотой!)
+        const silProgress = t >= SIL_START ? Math.min(1, (t - SIL_START) / tensionDur) : 0;
+        let activeTheme = gachaAnim.theme;
+        if (gachaAnim.isSuperEpic && t >= SIL_START && t < REVEAL_TIME && silProgress < 0.42) {
+          activeTheme = RARITY_META.epic;
+        }
+        if (gachaAnim.isSuperEpic && t >= SIL_START && silProgress >= 0.42 && !gachaAnim.upgradeFlashPlayed) {
+          gachaAnim.upgradeFlashPlayed = true;
+          sfxGachaUpgradeFlash();
+          spawnGachaSparks(W * 0.5, H * 0.5, 58, 390, RARITY_META.super_epic.sparks);
+          gachaAnim.shockRings.push({ r: 24, maxR: W * 0.62, life: 0.55, maxLife: 0.55, color: '#fb7185', lw: 8 });
+          gachaAnim.shockRings.push({ r: 12, maxR: W * 0.48, life: 0.45, maxLife: 0.45, color: '#fde047', lw: 5 });
+        }
+
+        // Легендарное напряжение: периодические разряды молний + вихрь частиц, втягивающихся внутрь силуэта!
+        if (gachaAnim.isLegendTier && t >= SIL_START && t < REVEAL_TIME) {
+          if (t - gachaAnim.lastThunderT >= Math.max(0.2, 0.38 - silProgress * 0.16)) {
+            gachaAnim.lastThunderT = t;
+            sfxGachaLegendThunder(silProgress);
+          }
+          // Вдох суперновой: искры с краёв затягиваются к центру двери!
+          const spawnCount = silProgress > 0.6 ? 4 : 2;
+          for (let k = 0; k < spawnCount; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = Math.max(W, H) * (0.42 + Math.random() * 0.25);
+            gachaAnim.vortexParticles.push({
+              ang,
+              dist,
+              speed: 360 + silProgress * 460,
+              spin: (Math.random() < 0.5 ? 1 : -1) * (1.8 + silProgress * 2.2),
+              size: 3.5 + Math.random() * 5.5,
+              color: gachaAnim.theme.sparks[Math.floor(Math.random() * gachaAnim.theme.sparks.length)],
+            });
+          }
+        }
+
+        // Нарастающая тряска всей сцены (у каждой редкости свой уровень напряжения: у Леги — настоящее землетрясение!)
+        let shakeAmp = 0;
+        if (t >= SIL_START && t < REVEAL_TIME) {
+          if (gachaAnim.isLegendTier) {
+            shakeAmp = 4 + Math.pow(silProgress, 1.55) * 18;
+          } else if (gachaAnim.isSuperEpic) {
+            shakeAmp = silProgress < 0.42 ? 2.5 + silProgress * 4 : 7 + (silProgress - 0.42) * 11;
+          } else if (gachaAnim.isHighRarity) {
+            shakeAmp = 1.5 + silProgress * 4.5;
+          }
+        } else if (t >= REVEAL_TIME && t < REVEAL_TIME + 0.42) {
+          const dec = 1 - (t - REVEAL_TIME) / 0.42;
+          shakeAmp = dec * (gachaAnim.isLegendTier ? 20 : gachaAnim.isSuperEpic ? 12 : gachaAnim.isHighRarity ? 7 : 3);
+        }
+
+        if (shakeAmp > 0.3) {
+          const sx = (Math.random() - 0.5) * shakeAmp * 2;
+          const sy = (Math.random() - 0.5) * shakeAmp * 2;
+          gachaAnimStage.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+          if (gachaAnim.isLegendTier) {
+            const glowPx = Math.round(14 + silProgress * 32);
+            gachaAnimStage.style.boxShadow = `0 0 ${glowPx}px rgba(250, 204, 21, 0.92), inset 0 0 36px rgba(34, 211, 238, 0.55)`;
+          } else if (gachaAnim.isSuperEpic && silProgress >= 0.42) {
+            gachaAnimStage.style.boxShadow = `0 0 26px rgba(251, 113, 133, 0.85), inset 0 0 28px rgba(253, 224, 71, 0.45)`;
+          }
+        } else if (gachaAnimStage.style.transform) {
+          gachaAnimStage.style.transform = '';
+          if (!gachaAnim.isLegendTier) gachaAnimStage.style.boxShadow = '';
+        }
+
         if (t >= REVEAL_TIME && !gachaAnim.revealPlayed) {
           gachaAnim.revealPlayed = true;
-          sfxGachaReveal(gachaAnim.featuredDrop.rarity);
-          spawnGachaSparks(W * 0.5, H * 0.48, gachaAnim.isHighRarity ? 76 : 42, 430, gachaAnim.theme.sparks);
+          sfxGachaReveal(gachaAnim.rarityKey);
+          const burstN = gachaAnim.isLegendTier ? 130 : gachaAnim.isSuperEpic ? 92 : gachaAnim.isHighRarity ? 64 : 36;
+          spawnGachaSparks(W * 0.5, H * 0.48, burstN, gachaAnim.isLegendTier ? 520 : 410, gachaAnim.theme.sparks);
+          // Расходящиеся ударные кольца при «ВАУ!»
+          gachaAnim.shockRings.push({ r: 22, maxR: W * 0.68, life: 0.62, maxLife: 0.62, color: '#ffffff', lw: 9 });
+          if (gachaAnim.isHighRarity) {
+            gachaAnim.shockRings.push({ r: 14, maxR: W * 0.56, life: 0.72, maxLife: 0.72, color: gachaAnim.theme.glow, lw: 7 });
+          }
+          if (gachaAnim.isLegendTier) {
+            gachaAnim.shockRings.push({ r: 8, maxR: W * 0.78, life: 0.85, maxLife: 0.85, color: '#22d3ee', lw: 6 });
+            gachaAnimStage.style.boxShadow = '0 0 34px rgba(250, 204, 21, 0.95), inset 0 0 30px rgba(250, 204, 21, 0.4)';
+          }
           // Фирменный голос выпавшей бабки при Эпик / Супер-Эпик / Легендарной!
           if (gachaAnim.isHighRarity && gachaAnim.featuredDrop.hero.voiceAudio && soundMode !== 'muted') {
             try {
@@ -1133,26 +1261,64 @@
           showGachaRevealOverlay(gachaAnim, false);
         }
 
-        // Для 5x крутки автоматически раскрываем веер всех 5 карточек через 1.7с после главного ВАУ!
-        if (gachaAnim.drops.length > 1 && gachaAnim.revealPlayed && !gachaAnim.multiGridShown && t >= REVEAL_TIME + 1.7) {
+        // Для 5x крутки автоматически раскрываем веер всех 5 карточек через 1.85с после главного ВАУ!
+        if (gachaAnim.drops.length > 1 && gachaAnim.revealPlayed && !gachaAnim.multiGridShown && t >= REVEAL_TIME + 1.85) {
           gachaAnim.multiGridShown = true;
           showGachaRevealOverlay(gachaAnim, true);
         }
 
         // Окрашивание света в дверном проёме в цвет редкости выпавшей бабки (поверх MP4-кадра двери!)
         if (t >= 2.26) {
-          const glowP = Math.min(1, (t - 2.26) / 0.6);
+          const glowP = Math.min(1, (t - 2.26) / 0.55);
           const doorCX = W * 0.5;
           const doorCY = H * 0.5;
-          const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.56 : 0.44);
+          const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.62 : 0.44 + silProgress * 0.16);
           const rg = gctx.createRadialGradient(doorCX, doorCY, 10, doorCX, doorCY, rad);
           rg.addColorStop(0, '#ffffff');
-          rg.addColorStop(0.28, gachaAnim.theme.bright);
-          rg.addColorStop(0.62, gachaAnim.theme.beam);
+          rg.addColorStop(0.28, activeTheme.bright);
+          rg.addColorStop(0.62, activeTheme.beam);
           rg.addColorStop(1, 'rgba(0,0,0,0)');
           gctx.save();
-          gctx.globalAlpha = glowP * (t >= REVEAL_TIME ? 0.72 : 0.62);
+          gctx.globalAlpha = glowP * (t >= REVEAL_TIME ? 0.76 : 0.6 + silProgress * 0.25);
           gctx.fillStyle = rg;
+          gctx.fillRect(0, 0, W, H);
+          gctx.restore();
+        }
+
+        // Вихрь втягивающихся частиц суперновой (для Легендарной!)
+        for (let i = gachaAnim.vortexParticles.length - 1; i >= 0; i--) {
+          const vp = gachaAnim.vortexParticles[i];
+          vp.dist -= vp.speed * dt;
+          vp.ang += vp.spin * dt;
+          if (vp.dist <= 18 || t >= REVEAL_TIME) {
+            gachaAnim.vortexParticles.splice(i, 1);
+            continue;
+          }
+          const vx = W * 0.5 + Math.cos(vp.ang) * vp.dist;
+          const vy = H * 0.5 + Math.sin(vp.ang) * vp.dist * 0.72;
+          drawStarShape(gctx, vx, vy, vp.size, vp.ang * 2, vp.color, 0.92);
+        }
+
+        // МОЛНИИ вокруг дверного проёма и силуэта (для Легендарной во время напряжения + в момент взрыва!)
+        if (gachaAnim.isLegendTier && t >= SIL_START && t < REVEAL_TIME + 0.5) {
+          const boltChance = t < REVEAL_TIME ? 0.45 + silProgress * 0.5 : 0.7;
+          if (Math.random() < boltChance) {
+            const count = silProgress > 0.65 || t >= REVEAL_TIME ? 3 : 2;
+            for (let b = 0; b < count; b++) {
+              const ang = Math.random() * Math.PI * 2;
+              const dist = Math.max(W, H) * (0.34 + Math.random() * 0.26);
+              const ex = W * 0.5 + Math.cos(ang) * dist;
+              const ey = H * 0.5 + Math.sin(ang) * dist * 0.72;
+              const boltCol = b % 2 === 0 ? '#fde047' : '#22d3ee';
+              drawLightningBolt(gctx, W * 0.5, H * 0.5, ex, ey, boltCol, 2.2 + silProgress * 2.2);
+            }
+          }
+        }
+
+        // Драматический «Impact Frame» за 0.14с до взрыва Легендарной (контрастное золотое замирание!)
+        if (gachaAnim.isLegendTier && t >= REVEAL_TIME - 0.14 && t < REVEAL_TIME) {
+          gctx.save();
+          gctx.fillStyle = 'rgba(20, 8, 2, 0.58)';
           gctx.fillRect(0, 0, W, H);
           gctx.restore();
         }
@@ -1163,9 +1329,10 @@
           const aspect = img.naturalWidth / img.naturalHeight;
 
           if (t < REVEAL_TIME) {
-            const sp = Math.min(1, (t - SIL_START) / (REVEAL_TIME - SIL_START));
+            const sp = silProgress;
             const smooth = sp * sp * (3 - 2 * sp);
-            const silH = H * (0.42 + smooth * 0.2);
+            const zoomBoost = gachaAnim.isLegendTier ? 0.28 : gachaAnim.isSuperEpic ? 0.24 : 0.18;
+            const silH = H * (0.42 + smooth * zoomBoost);
             const silW = silH * aspect;
             const silX = W * 0.5;
             const silFeetY = H * 0.80 - Math.abs(Math.sin(sp * Math.PI * 2.5)) * 6;
@@ -1173,53 +1340,74 @@
 
             if (silCanvas) {
               gctx.save();
-              gctx.globalAlpha = Math.min(1, sp * 2.4);
-              gctx.shadowColor = gachaAnim.theme.bright;
-              gctx.shadowBlur = 24 + smooth * 26;
+              gctx.globalAlpha = Math.min(1, sp * 2.6);
+              gctx.shadowColor = activeTheme.bright;
+              gctx.shadowBlur = (gachaAnim.isLegendTier ? 34 : 22) + smooth * 32;
               gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
-              gctx.shadowColor = gachaAnim.theme.glow;
-              gctx.shadowBlur = 12;
+              gctx.shadowColor = activeTheme.glow;
+              gctx.shadowBlur = gachaAnim.isLegendTier ? 20 : 12;
               gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
               gctx.restore();
             }
 
-            // Энергетическое кольцо перед раскрытием
-            if (sp > 0.45) {
-              const rp = (sp - 0.45) / 0.55;
+            // Нарастающие энергетические кольца вокруг силуэта (1 для Редкой, 2 для Эпика+, 3 для Леги!)
+            const ringCount = gachaAnim.isLegendTier ? 3 : gachaAnim.isHighRarity ? 2 : 1;
+            for (let rIdx = 0; rIdx < ringCount; rIdx++) {
+              const phase = (sp * (1.2 + rIdx * 0.45) + rIdx * 0.32) % 1;
               gctx.save();
-              gctx.strokeStyle = gachaAnim.theme.bright;
-              gctx.lineWidth = 4 * (1 - rp * 0.4);
-              gctx.globalAlpha = (1 - rp) * 0.85;
+              gctx.strokeStyle = rIdx % 2 === 0 ? activeTheme.bright : activeTheme.glow;
+              gctx.lineWidth = (gachaAnim.isLegendTier ? 5.5 : 3.8) * (1 - phase * 0.45);
+              gctx.globalAlpha = (1 - phase) * 0.85;
               gctx.beginPath();
-              gctx.arc(W * 0.5, H * 0.5, 28 + rp * H * 0.46, 0, Math.PI * 2);
+              gctx.arc(W * 0.5, H * 0.5, 26 + phase * H * 0.52, 0, Math.PI * 2);
               gctx.stroke();
               gctx.restore();
             }
           } else if (!gachaAnim.multiGridShown) {
-            // ФАЗА «ВАУ!»: полноцветная героиня по центру на мягком сиянии редкости!
+            // ФАЗА «ВАУ!»: полноцветная героиня по центру на благородном сиянии редкости!
             const revT = t - REVEAL_TIME;
-            const popScale = revT < 0.25 ? 0.72 + (revT / 0.25) * 0.34 : 1.0 + Math.sin(revT * 3.2) * 0.022;
-            const heroH = H * 0.56 * Math.min(1.06, popScale);
+            const popScale = revT < 0.25 ? 0.68 + (revT / 0.25) * 0.38 : 1.0 + Math.sin(revT * 3.2) * 0.025;
+            const heroH = H * 0.56 * Math.min(1.08, popScale);
             const heroW = heroH * aspect;
             const heroX = W * 0.5;
             const heroCY = H * 0.52;
 
             gctx.save();
             gctx.shadowColor = gachaAnim.theme.glow;
-            gctx.shadowBlur = gachaAnim.isHighRarity ? 28 : 16;
+            gctx.shadowBlur = gachaAnim.isLegendTier ? 36 : gachaAnim.isHighRarity ? 24 : 14;
             gctx.drawImage(img, heroX - heroW * 0.5, heroCY - heroH * 0.52, heroW, heroH);
             gctx.restore();
 
-            if (Math.random() < (gachaAnim.isHighRarity ? 0.35 : 0.16)) {
+            if (Math.random() < (gachaAnim.isLegendTier ? 0.55 : gachaAnim.isHighRarity ? 0.32 : 0.14)) {
               spawnGachaSparks(
-                heroX + (Math.random() - 0.5) * heroW * 1.1,
-                heroCY + (Math.random() - 0.5) * heroH * 0.8,
+                heroX + (Math.random() - 0.5) * heroW * 1.15,
+                heroCY + (Math.random() - 0.5) * heroH * 0.85,
                 1,
-                65,
+                75,
                 gachaAnim.theme.sparks
               );
             }
           }
+        }
+
+        // Расходящиеся ударные кольца (апгрейд Супер-Эпика и взрыв ВАУ!)
+        for (let i = gachaAnim.shockRings.length - 1; i >= 0; i--) {
+          const sr = gachaAnim.shockRings[i];
+          sr.life -= dt;
+          if (sr.life <= 0) {
+            gachaAnim.shockRings.splice(i, 1);
+            continue;
+          }
+          const p = 1 - sr.life / sr.maxLife;
+          const rad = sr.r + (sr.maxR - sr.r) * (1 - Math.pow(1 - p, 2.2));
+          gctx.save();
+          gctx.strokeStyle = sr.color;
+          gctx.lineWidth = Math.max(1.5, sr.lw * (1 - p));
+          gctx.globalAlpha = Math.max(0, (1 - p) * 0.92);
+          gctx.beginPath();
+          gctx.arc(W * 0.5, H * 0.5, rad, 0, Math.PI * 2);
+          gctx.stroke();
+          gctx.restore();
         }
 
         // Частицы-звёздочки поверх видео
@@ -1248,10 +1436,22 @@
           }
         }
 
-        // Белая вспышка на «ВАУ!»
-        if (t >= REVEAL_TIME && t < REVEAL_TIME + 0.55) {
-          const fa = Math.pow(1 - (t - REVEAL_TIME) / 0.55, 1.8);
-          gctx.fillStyle = '#ffffff';
+        // Вспышка апгрейда Супер-Эпика (на 42% силуэта!)
+        if (gachaAnim.isSuperEpic && gachaAnim.upgradeFlashPlayed) {
+          const upT = t - (SIL_START + tensionDur * 0.42);
+          if (upT >= 0 && upT < 0.34) {
+            gctx.fillStyle = '#fde68a';
+            gctx.globalAlpha = Math.pow(1 - upT / 0.34, 1.8) * 0.72;
+            gctx.fillRect(0, 0, W, H);
+            gctx.globalAlpha = 1;
+          }
+        }
+
+        // Ослепительная вспышка на «ВАУ!»
+        if (t >= REVEAL_TIME && t < REVEAL_TIME + (gachaAnim.isLegendTier ? 0.75 : 0.55)) {
+          const dur = gachaAnim.isLegendTier ? 0.75 : 0.55;
+          const fa = Math.pow(1 - (t - REVEAL_TIME) / dur, 1.7);
+          gctx.fillStyle = gachaAnim.isLegendTier ? '#fffbeb' : '#ffffff';
           gctx.globalAlpha = Math.max(0, fa);
           gctx.fillRect(0, 0, W, H);
           gctx.globalAlpha = 1;
@@ -1276,6 +1476,7 @@
     gachaAnim.batPlayed = true;
     gachaAnim.doorPlayed = true;
     gachaAnim.videoPausedForSil = true;
+    if (gachaAnimStage) gachaAnimStage.style.transform = '';
     if (gachaSummonVideo) {
       try {
         gachaSummonVideo.pause();
@@ -1286,8 +1487,9 @@
         // ignore
       }
     }
-    if (gachaAnim.t < 3.78) {
-      gachaAnim.t = 3.79;
+    const targetRev = gachaAnim.revealTime || 3.78;
+    if (gachaAnim.t < targetRev) {
+      gachaAnim.t = targetRev + 0.01;
     } else if (gachaAnim.drops.length > 1 && !gachaAnim.multiGridShown) {
       gachaAnim.multiGridShown = true;
       showGachaRevealOverlay(gachaAnim, true);
@@ -2509,33 +2711,103 @@
     if (!ac) return;
     try {
       const now = ac.currentTime;
-      const high = rarity === 'legendary' || rarity === 'ancient' || rarity === 'super_epic';
-      // Драматический удар за дверью + нарастающий магический гул на силуэте!
+      const isLeg = rarity === 'legendary' || rarity === 'ancient';
+      const isSuper = rarity === 'super_epic';
+      const high = isLeg || isSuper || rarity === 'epic';
+      const dur = isLeg ? 1.8 : isSuper ? 1.4 : high ? 1.1 : 0.85;
+
+      // Драматический удар за дверью + нарастающий магический гул!
       const boom = ac.createOscillator();
       const gb = ac.createGain();
       boom.type = 'sine';
-      boom.frequency.setValueAtTime(high ? 145 : 120, now);
-      boom.frequency.exponentialRampToValueAtTime(42, now + 0.42);
-      gb.gain.setValueAtTime(high ? 0.34 : 0.24, now);
-      gb.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      boom.frequency.setValueAtTime(isLeg ? 165 : high ? 140 : 115, now);
+      boom.frequency.exponentialRampToValueAtTime(isLeg ? 34 : 44, now + 0.55);
+      gb.gain.setValueAtTime(isLeg ? 0.38 : high ? 0.3 : 0.22, now);
+      gb.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
       boom.connect(gb);
       gb.connect(getSfxOut(ac));
       boom.start(now);
-      boom.stop(now + 0.5);
+      boom.stop(now + 0.65);
 
-      // Нарастающий свип-интрига перед ВАУ-вспышкой!
+      // Нарастающий свип-интрига перед ВАУ-вспышкой (своя длительность под каждую редкость!)
       const sweep = ac.createOscillator();
       const gs = ac.createGain();
-      sweep.type = high ? 'sawtooth' : 'triangle';
-      sweep.frequency.setValueAtTime(220, now + 0.12);
-      sweep.frequency.exponentialRampToValueAtTime(high ? 1180 : 740, now + 1.05);
-      gs.gain.setValueAtTime(0.001, now + 0.12);
-      gs.gain.linearRampToValueAtTime(high ? 0.12 : 0.09, now + 0.96);
-      gs.gain.exponentialRampToValueAtTime(0.001, now + 1.08);
+      sweep.type = isLeg ? 'sawtooth' : high ? 'triangle' : 'sine';
+      sweep.frequency.setValueAtTime(isLeg ? 180 : 230, now + 0.1);
+      sweep.frequency.exponentialRampToValueAtTime(isLeg ? 1480 : isSuper ? 1160 : high ? 920 : 660, now + dur);
+      gs.gain.setValueAtTime(0.001, now + 0.1);
+      gs.gain.linearRampToValueAtTime(isLeg ? 0.14 : high ? 0.11 : 0.08, now + dur * 0.92);
+      gs.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.05);
       sweep.connect(gs);
       gs.connect(getSfxOut(ac));
-      sweep.start(now + 0.12);
-      sweep.stop(now + 1.1);
+      sweep.start(now + 0.1);
+      sweep.stop(now + dur + 0.08);
+    } catch {
+      // ignore
+    }
+  }
+
+  function sfxGachaUpgradeFlash() {
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      // Яркий хрустально-розовый прорыв Супер-Эпика!
+      [659.25, 987.77, 1318.51, 1975.53].forEach((freq, i) => {
+        const t = now + i * 0.045;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.22, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        osc.connect(g);
+        g.connect(getSfxOut(ac));
+        osc.start(t);
+        osc.stop(t + 0.45);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  function sfxGachaLegendThunder(intensity = 0.5) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    try {
+      const now = ac.currentTime;
+      // Треск золотой молнии + низкий раскат грома во время легендарного землетрясения!
+      const len = Math.floor(ac.sampleRate * 0.14);
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+      }
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1600 + intensity * 1400, now);
+      bp.Q.value = 1.4;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.14 + intensity * 0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(getSfxOut(ac));
+      src.start(now);
+
+      const sub = ac.createOscillator();
+      const gs = ac.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(110 + intensity * 40, now);
+      sub.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+      gs.gain.setValueAtTime(0.16 + intensity * 0.12, now);
+      gs.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      sub.connect(gs);
+      gs.connect(getSfxOut(ac));
+      sub.start(now);
+      sub.stop(now + 0.22);
     } catch {
       // ignore
     }
@@ -2547,8 +2819,23 @@
     if (!ac) return;
     try {
       const now = ac.currentTime;
+      const isLeg = rarity === 'legendary' || rarity === 'ancient';
+      if (isLeg) {
+        // Грандиозный басовый удар суперновой!
+        const sub = ac.createOscillator();
+        const gs = ac.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(150, now);
+        sub.frequency.exponentialRampToValueAtTime(32, now + 0.65);
+        gs.gain.setValueAtTime(0.38, now);
+        gs.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+        sub.connect(gs);
+        gs.connect(getSfxOut(ac));
+        sub.start(now);
+        sub.stop(now + 0.75);
+      }
       const notes =
-        rarity === 'legendary' || rarity === 'ancient'
+        isLeg
           ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0]
           : rarity === 'super_epic'
             ? [493.88, 622.25, 739.99, 987.77, 1244.51, 1479.98]
@@ -2556,17 +2843,17 @@
               ? [440, 554.37, 659.25, 880, 1108.73]
               : [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((freq, idx) => {
-        const t = now + idx * 0.06;
+        const t = now + idx * 0.058;
         const osc = ac.createOscillator();
         const g = ac.createGain();
-        osc.type = rarity === 'legendary' || rarity === 'super_epic' ? 'triangle' : 'sine';
+        osc.type = isLeg || rarity === 'super_epic' ? 'triangle' : 'sine';
         osc.frequency.setValueAtTime(freq, t);
-        g.gain.setValueAtTime(rarity === 'legendary' ? 0.25 : 0.19, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+        g.gain.setValueAtTime(isLeg ? 0.27 : 0.19, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + (isLeg ? 0.75 : 0.55));
         osc.connect(g);
         g.connect(getSfxOut(ac));
         osc.start(t);
-        osc.stop(t + 0.58);
+        osc.stop(t + (isLeg ? 0.78 : 0.58));
       });
     } catch {
       // ignore
@@ -4220,6 +4507,8 @@
 
   let bakoInfiniteGold = false;
   let bakoSavedCoins = null;
+  let bakoInfiniteCrystals = false;
+  let bakoSavedCrystals = null;
 
   function isBakoTester() {
     return !!(currentUser && String(currentUser.username || '').trim().toLowerCase() === 'bako');
@@ -4263,6 +4552,26 @@
       }
     }
     sfxCoin();
+    updateHUD();
+    renderShop();
+    markDirty(true);
+  }
+
+  function toggleBakoInfiniteCrystals() {
+    if (!isBakoTester()) return;
+    if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+    if (!bakoInfiniteCrystals) {
+      bakoSavedCrystals = getCrystals();
+      bakoInfiniteCrystals = true;
+      state.upgrades.crystals = 999999999;
+    } else {
+      bakoInfiniteCrystals = false;
+      if (bakoSavedCrystals !== null) {
+        state.upgrades.crystals = bakoSavedCrystals;
+        bakoSavedCrystals = null;
+      }
+    }
+    sfxCrystal();
     updateHUD();
     renderShop();
     markDirty(true);
@@ -4423,7 +4732,7 @@
       waveRow.appendChild(goWaveBtn);
       shopItemsList.appendChild(waveRow);
 
-      // Тестовая выдача золотых клубков для проверки Гачи и пазлов (строго для Bako!)
+      // Бесконечные золотые клубки для теста Гачи, гаранта и всех анимаций редкостей (строго для Bako!)
       const cryRow = document.createElement('div');
       cryRow.className = 'shop-item';
       cryRow.style.borderColor = '#d97706';
@@ -4432,23 +4741,17 @@
         <div class="shop-item-icon-box">${ico('crystal')}</div>
         <div class="shop-item-info">
           <div class="shop-item-head">
-            <span class="shop-item-title">Тест: +500 Золотых клубков</span>
-            <span class="shop-item-lvl">Сейчас ${formatNum(getCrystals())}</span>
+            <span class="shop-item-title">Тест: Бесконечные клубки</span>
+            <span class="shop-item-lvl">${bakoInfiniteCrystals ? 'ВКЛЮЧЕНО' : 'ВЫКЛ'}</span>
           </div>
-          <div class="shop-item-desc">Добавляет 500 золотых клубков для теста Дачной Гачи, гаранта и прокачки пазлами.</div>
+          <div class="shop-item-desc">Даёт бесконечные золотые клубки для теста Гачи и всех редкостей (при выключении вернёт прежний баланс).</div>
         </div>
       `;
       const cryBtn = document.createElement('button');
       cryBtn.type = 'button';
       cryBtn.className = 'btn-buy';
-      cryBtn.textContent = '+500';
-      cryBtn.addEventListener('click', () => {
-        addCrystals(500);
-        sfxCrystal();
-        updateHUD();
-        renderShop();
-        markDirty(true);
-      });
+      cryBtn.textContent = bakoInfiniteCrystals ? 'Выключить' : 'Включить';
+      cryBtn.addEventListener('click', toggleBakoInfiniteCrystals);
       cryRow.appendChild(cryBtn);
       shopItemsList.appendChild(cryRow);
     }
@@ -4867,6 +5170,12 @@
   function updateHUD() {
     if (isBakoTester() && bakoInfiniteGold && state.coins < 999999999999) {
       state.coins = 999999999999;
+    }
+    if (isBakoTester() && bakoInfiniteCrystals) {
+      if (!state.upgrades || typeof state.upgrades !== 'object') state.upgrades = {};
+      if ((Number(state.upgrades.crystals) || 0) < 999999999) {
+        state.upgrades.crystals = 999999999;
+      }
     }
     if (hudHp) {
       hudHp.textContent = `${formatNum(Math.max(0, Math.ceil(granny.hp)))} / ${formatNum(granny.maxHp)}`;
@@ -10266,6 +10575,8 @@
     currentUser = null;
     bakoInfiniteGold = false;
     bakoSavedCoins = null;
+    bakoInfiniteCrystals = false;
+    bakoSavedCrystals = null;
     slotRuntime.forEach((rt) => { rt.tank = null; });
     zombies = [];
     needles = [];
