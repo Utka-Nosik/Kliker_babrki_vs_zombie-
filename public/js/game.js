@@ -975,10 +975,11 @@
     const rarityKey = featured.rarity || 'rare';
     const isSuperEpic = rarityKey === 'super_epic';
     const isLegendTier = rarityKey === 'legendary' || rarityKey === 'ancient';
-    const BAT_TIME = 3.75;
-    const DOOR_TIME = 4.62;
-    const SIL_START = 4.92;
-    const tensionDur = isLegendTier ? 1.85 : isSuperEpic ? 1.45 : isHighRarity ? 1.15 : 0.85;
+    const BAT_TIME = 2.95;
+    const DOOR_TIME = 5.45;
+    const SIL_START = 6.20;
+    const VIDEO_HOLD_TIME = 7.48;
+    const tensionDur = isLegendTier ? 2.15 : isSuperEpic ? 1.85 : isHighRarity ? 1.55 : 1.32;
     const REVEAL_TIME = SIL_START + tensionDur;
 
     gachaAnim = {
@@ -1124,11 +1125,11 @@
         const dt = Math.min(0.05, Math.max(0.001, (now - gachaAnim.lastTs) / 1000));
         gachaAnim.lastTs = now;
 
-        // Синхронизируем таймер с видео во время ролика (или идём по dt, если видео на паузе/не успело стартовать)
+        // Синхронизируем таймер с полным 7.6с видеороликом (до естественного финала на 7.48с, без обрезки действия!)
         if (
           gachaSummonVideo &&
           !gachaAnim.videoPausedForSil &&
-          gachaAnim.t < SIL_START &&
+          gachaAnim.t < VIDEO_HOLD_TIME &&
           !gachaSummonVideo.paused &&
           gachaSummonVideo.currentTime > 0
         ) {
@@ -1164,18 +1165,18 @@
           }
         }
 
-        // Триггеры звука и событий строго по таймкодам ИИ-ролика Veo 3.1!
+        // Триггеры событий строго по таймкодам 7.6с мультфильма Omni 1.2 Flash!
         if (t >= BAT_TIME && !gachaAnim.batPlayed) {
           gachaAnim.batPlayed = true;
           if (!gachaAnim.videoHasAudio) sfxGachaCatBat();
-          spawnGachaSparks(W * 0.45, H * 0.45, 22, 210, ['#fde047', '#fffbeb', gachaAnim.theme.glow]);
+          spawnGachaSparks(W * 0.62, H * 0.62, 22, 210, ['#fde047', '#fffbeb', gachaAnim.theme.glow]);
         }
         if (t >= DOOR_TIME && !gachaAnim.doorPlayed) {
           gachaAnim.doorPlayed = true;
           sfxGachaDoorBoom(gachaAnim.rarityKey);
           spawnGachaSparks(W * 0.5, H * 0.5, gachaAnim.isLegendTier ? 62 : gachaAnim.isHighRarity ? 40 : 24, 340, gachaAnim.theme.sparks);
         }
-        if (t >= SIL_START && !gachaAnim.videoPausedForSil) {
+        if (t >= VIDEO_HOLD_TIME && !gachaAnim.videoPausedForSil) {
           gachaAnim.videoPausedForSil = true;
           if (gachaSummonVideo) {
             try {
@@ -1287,19 +1288,19 @@
           showGachaRevealOverlay(gachaAnim, true);
         }
 
-        // Окрашивание света в дверном проёме в цвет редкости выпавшей бабки (поверх MP4-кадра распахнутой двери!)
+        // Окрашивание света в дверном проёме в цвет редкости выпавшей бабки (поверх распахнутой двери в видео!)
         if (t >= DOOR_TIME) {
-          const glowP = Math.min(1, (t - DOOR_TIME) / 0.55);
-          const doorCX = W * 0.51;
-          const doorCY = t >= REVEAL_TIME ? H * 0.5 : H * 0.36;
-          const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.62 : 0.42 + silProgress * 0.16);
-          const rg = gctx.createRadialGradient(doorCX, doorCY, 10, doorCX, doorCY, rad);
-          rg.addColorStop(0, '#ffffff');
+          const glowP = Math.min(1, (t - DOOR_TIME) / 0.65);
+          const doorCX = W * 0.5;
+          const doorCY = H * 0.5;
+          const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.68 : 0.46 + silProgress * 0.16);
+          const rg = gctx.createRadialGradient(doorCX, doorCY, 12, doorCX, doorCY, rad);
+          rg.addColorStop(0, t >= REVEAL_TIME ? '#fffef5' : 'rgba(255, 255, 255, 0.45)');
           rg.addColorStop(0.28, activeTheme.bright);
           rg.addColorStop(0.62, activeTheme.beam);
           rg.addColorStop(1, 'rgba(0,0,0,0)');
           gctx.save();
-          gctx.globalAlpha = glowP * (t >= REVEAL_TIME ? 0.76 : 0.6 + silProgress * 0.25);
+          gctx.globalAlpha = t >= REVEAL_TIME ? 0.94 : glowP * (0.45 + silProgress * 0.3);
           gctx.fillStyle = rg;
           gctx.fillRect(0, 0, W, H);
           gctx.restore();
@@ -1343,34 +1344,11 @@
           gctx.restore();
         }
 
-        // Универсальный СИЛУЭТ выпавшей бабки в дверном проёме (SIL_START .. REVEAL_TIME) -> Полноцветное «ВАУ!»!
-        if (t >= SIL_START && gachaAnim.heroSprite && gachaAnim.heroSprite.complete && gachaAnim.heroSprite.naturalWidth) {
-          const img = gachaAnim.heroSprite;
-          const aspect = img.naturalWidth / img.naturalHeight;
-
+        // В ролике Omni 1.2 Flash силуэт бабки уже красиво стоит в распахнутой двери — добавляем энергетические кольца напряжения,
+        // а на REVEAL_TIME («ВАУ!») мягко заменяем его сияющей полноцветной выпавшей бабкой!
+        if (t >= SIL_START) {
           if (t < REVEAL_TIME) {
             const sp = silProgress;
-            const smooth = sp * sp * (3 - 2 * sp);
-            const zoomBoost = gachaAnim.isLegendTier ? 0.24 : gachaAnim.isSuperEpic ? 0.2 : 0.15;
-            const silH = H * (0.36 + smooth * zoomBoost);
-            const silW = silH * aspect;
-            const silX = W * 0.51;
-            const silFeetY = H * 0.54 + smooth * (H * 0.12) - Math.abs(Math.sin(sp * Math.PI * 2.2)) * 4;
-            const silCanvas = getHeroSilhouetteCanvas(gachaAnim.featuredDrop.hero.id, img);
-
-            if (silCanvas) {
-              gctx.save();
-              gctx.globalAlpha = Math.min(1, sp * 2.6);
-              gctx.shadowColor = activeTheme.bright;
-              gctx.shadowBlur = (gachaAnim.isLegendTier ? 34 : 22) + smooth * 32;
-              gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
-              gctx.shadowColor = activeTheme.glow;
-              gctx.shadowBlur = gachaAnim.isLegendTier ? 20 : 12;
-              gctx.drawImage(silCanvas, silX - silW * 0.5, silFeetY - silH, silW, silH);
-              gctx.restore();
-            }
-
-            // Нарастающие энергетические кольца вокруг силуэта (1 для Редкой, 2 для Эпика+, 3 для Леги!)
             const ringCount = gachaAnim.isLegendTier ? 3 : gachaAnim.isHighRarity ? 2 : 1;
             for (let rIdx = 0; rIdx < ringCount; rIdx++) {
               const phase = (sp * (1.2 + rIdx * 0.45) + rIdx * 0.32) % 1;
@@ -1379,15 +1357,17 @@
               gctx.lineWidth = (gachaAnim.isLegendTier ? 5.5 : 3.8) * (1 - phase * 0.45);
               gctx.globalAlpha = (1 - phase) * 0.85;
               gctx.beginPath();
-              gctx.arc(W * 0.5, H * 0.5, 26 + phase * H * 0.52, 0, Math.PI * 2);
+              gctx.arc(W * 0.5, H * 0.5, 28 + phase * H * 0.52, 0, Math.PI * 2);
               gctx.stroke();
               gctx.restore();
             }
-          } else if (!gachaAnim.multiGridShown) {
+          } else if (!gachaAnim.multiGridShown && gachaAnim.heroSprite && gachaAnim.heroSprite.complete && gachaAnim.heroSprite.naturalWidth) {
+            const img = gachaAnim.heroSprite;
+            const aspect = img.naturalWidth / img.naturalHeight;
             // ФАЗА «ВАУ!»: полноцветная героиня по центру на благородном сиянии редкости!
             const revT = t - REVEAL_TIME;
             const popScale = revT < 0.25 ? 0.68 + (revT / 0.25) * 0.38 : 1.0 + Math.sin(revT * 3.2) * 0.025;
-            const heroH = H * 0.56 * Math.min(1.08, popScale);
+            const heroH = H * 0.58 * Math.min(1.08, popScale);
             const heroW = heroH * aspect;
             const heroX = W * 0.5;
             const heroCY = H * 0.52;
