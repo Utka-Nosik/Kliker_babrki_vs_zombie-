@@ -2770,7 +2770,8 @@ html, body {
   position: relative;
   width: min(920px, 96vw);
   max-width: min(920px, 96vw) !important;
-  max-height: 92vh;
+  height: min(560px, 94dvh);
+  max-height: 94dvh;
   padding: 12px 14px 14px;
   border-radius: 22px;
   border: 4px solid #fde047;
@@ -2786,11 +2787,12 @@ html, body {
 }
 
 .crk-gacha-topbar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .crk-gacha-title-wrap {
@@ -2852,11 +2854,11 @@ html, body {
 .crk-gacha-balance .res-ico { width: 18px; height: 18px; display: inline-flex; }
 
 .crk-gacha-body {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: 182px 1fr;
   gap: 11px;
-  min-height: 410px;
-  max-height: calc(90vh - 76px);
   overflow: hidden;
 }
 
@@ -2936,6 +2938,8 @@ html, body {
 /* Центральная витрина баннера (на фоне уютной дачной веранды!) */
 .crk-banner-stage {
   position: relative;
+  min-height: 0;
+  height: 100%;
   border-radius: 16px;
   border: 3px solid #241206;
   background-image: linear-gradient(180deg, rgba(24, 10, 32, 0.38) 0%, rgba(20, 8, 12, 0.16) 46%, rgba(24, 10, 4, 0.84) 100%),
@@ -2946,6 +2950,7 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 6px;
   padding: 13px 16px 14px;
   box-shadow: inset 0 0 38px rgba(0, 0, 0, 0.52);
 }
@@ -2962,6 +2967,7 @@ html, body {
 }
 
 .crk-banner-head {
+  flex-shrink: 0;
   position: relative;
   z-index: 2;
   display: flex;
@@ -3036,36 +3042,44 @@ html, body {
   transition: width 0.3s ease;
 }
 
-/* Витринные спрайты бабок (просторно, без торчащей кошки позади!) */
+/* Витринные спрайты бабок (гибко сжимаются на низких экранах, НИКОГДА не вытесняя кнопки «Крутить»!) */
 .crk-banner-heroes-row {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
   position: relative;
   z-index: 2;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 24px;
-  min-height: 196px;
-  margin: 4px 0;
+  padding: 4px 0 2px;
   pointer-events: none;
 }
 
 .crk-showcase-hero {
+  height: 100%;
+  max-height: 200px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55));
 }
 
 .crk-showcase-hero.hero-side img {
-  height: 128px;
+  height: min(128px, 74%);
+  max-height: calc(100% - 22px);
   width: auto;
   object-fit: contain;
   animation: crkHeroFloat 3.4s ease-in-out infinite;
 }
 
 .crk-showcase-hero.hero-center img {
-  height: 168px;
+  height: min(168px, 88%);
+  max-height: calc(100% - 24px);
   width: auto;
   object-fit: contain;
   filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.7));
@@ -3093,15 +3107,16 @@ html, body {
   50% { transform: translateY(-4px) rotate(1.5deg); }
 }
 
-/* Нижняя панель кнопок крутки в стиле Cookie Run: Kingdom */
+/* Нижняя панель кнопок крутки в стиле Cookie Run: Kingdom (всегда закреплена внизу!) */
 .crk-banner-footer {
+  flex-shrink: 0;
   position: relative;
   z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .crk-guarantee-note {
@@ -3254,10 +3269,12 @@ html, body {
 
 /* ===== Театральная видео-сцена крутки (MP4 Видео + Силуэт + ВАУ!) ===== */
 .gacha-anim-stage {
+  flex: 1 1 auto;
+  min-height: 0;
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  max-height: calc(88vh - 82px);
+  max-height: calc(92dvh - 74px);
   border-radius: 16px;
   border: 3px solid #fde047;
   overflow: hidden;
@@ -3479,36 +3496,149 @@ html, body {
 
 .btn-gacha-back:hover { filter: brightness(1.08); }
 
-@media (max-width: 740px), (max-height: 460px) and (orientation: landscape) {
-  .crk-gacha-shell { padding: 8px 10px; border-width: 3px; }
-  .crk-gacha-title-wrap h2 { font-size: 16px; }
-  .crk-gacha-body {
-    grid-template-columns: 136px 1fr;
-    gap: 8px;
-    min-height: 250px;
+/* Мобильный горизонтальный и компактный экран (даже в fullscreen 340..560px высоты ВСЕ кнопки «Крутить» и «Забрать» видны!) */
+@media (max-width: 900px), (max-height: 560px) {
+  #gacha-modal {
+    padding: 5px 8px;
   }
-  .crk-banner-tab { padding: 6px 7px; gap: 6px; }
-  .crk-banner-tab-ico { width: 32px; height: 32px; }
-  .crk-banner-tab-ico img { width: 28px; height: 28px; }
-  .crk-banner-tab-title { font-size: 11px; }
-  .crk-banner-tab-sub { font-size: 9px; }
-  .crk-banner-stage { padding: 8px 10px; }
-  .crk-banner-title { font-size: 16px; }
-  .crk-banner-desc { font-size: 10.5px; }
-  .crk-banner-heroes-row { min-height: 112px; }
-  .crk-showcase-hero.hero-center img { height: 102px; }
-  .crk-showcase-hero.hero-side img { height: 78px; }
-  .crk-banner-cat-peek { height: 58px; }
-  .btn-gacha-pull { min-width: 118px; padding: 6px 10px; }
-  .gacha-pull-main { font-size: 12.5px; }
-  .gacha-pull-cost { font-size: 10.5px; }
+  .modal-content.crk-gacha-shell {
+    width: 98vw;
+    max-width: 98vw !important;
+    height: 95dvh;
+    max-height: 95dvh;
+    padding: 6px 9px 8px;
+    border-width: 2.5px;
+    border-radius: 15px;
+    gap: 6px;
+  }
+  .crk-gacha-topbar {
+    gap: 6px;
+  }
+  .crk-gacha-title-ico { width: 22px; height: 22px; }
+  .crk-gacha-title-wrap h2 { font-size: 15px; }
+  .btn-gacha-odds { padding: 4px 8px; font-size: 10.5px; }
+  .crk-gacha-balance { padding: 3px 9px; font-size: 12px; }
+  .crk-gacha-balance .res-ico { width: 15px; height: 15px; }
+  .crk-gacha-shell .modal-close { width: 28px; height: 28px; }
+
+  .crk-gacha-body {
+    grid-template-columns: 124px 1fr;
+    gap: 7px;
+    min-height: 0;
+  }
+  .crk-banner-tab { padding: 5px 6px; gap: 6px; border-radius: 10px; }
+  .crk-banner-tab-ico { width: 30px; height: 30px; }
+  .crk-banner-tab-ico img { width: 26px; height: 26px; }
+  .crk-banner-tab-title { font-size: 10.5px; }
+  .crk-banner-tab-sub { font-size: 8.5px; }
+
+  .crk-banner-stage {
+    padding: 6px 9px 7px;
+    border-radius: 12px;
+    gap: 4px;
+  }
+  .crk-banner-head {
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .crk-banner-tag-row { display: none; }
+  .crk-banner-title { font-size: 15px; line-height: 1.05; }
+  .crk-banner-desc { display: none; }
+  .crk-pity-widget {
+    padding: 3px 7px;
+    min-width: 132px;
+    border-radius: 9px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .crk-pity-label { font-size: 9.5px; white-space: nowrap; }
+  .crk-pity-track { height: 7px; }
+
+  .crk-banner-heroes-row {
+    gap: 14px;
+    padding: 2px 0;
+  }
+  .crk-showcase-hero {
+    gap: 2px;
+  }
+  .crk-showcase-hero.hero-center img { height: min(104px, 82%); }
+  .crk-showcase-hero.hero-side img { height: min(82px, 68%); }
+
+  .crk-banner-footer {
+    justify-content: flex-end;
+    gap: 6px;
+  }
   .crk-guarantee-note { display: none; }
-  .gacha-single-name { font-size: 20px; }
+  .gacha-actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .btn-gacha-pull {
+    min-width: 122px;
+    padding: 5px 12px;
+    border-radius: 11px;
+    border-width: 2.2px;
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 3px 0 #241206;
+  }
+  .gacha-pull-main { font-size: 12.5px; line-height: 1.1; }
+  .gacha-pull-cost { font-size: 10.5px; }
+  .gacha-pull-cost .g-ico { width: 13px; height: 13px; }
+
+  /* Сцена видео и оверлей наград — занимают 100% оставшейся высоты, НИЧЕГО не обрезается! */
+  .gacha-anim-stage {
+    aspect-ratio: auto;
+    height: 100%;
+    max-height: none;
+    border-radius: 12px;
+    border-width: 2px;
+  }
+  .gacha-reveal-overlay {
+    padding: 6px 10px 8px;
+  }
+  .gacha-reveal-overlay.mode-multi {
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .gacha-single-top { gap: 3px; }
+  .gacha-single-top .rarity-pill { font-size: 11px; padding: 2px 10px; }
+  .gacha-single-name { font-size: 18px !important; }
+  .gacha-single-bottom { gap: 5px; }
+  .gacha-single-reward-pill { font-size: 12px; padding: 3px 11px; }
   .gacha-multi-grid { gap: 6px; }
-  .gacha-drop-card { padding: 6px 4px; gap: 3px; }
-  .gacha-drop-card img { width: 46px; height: 46px; }
-  .gacha-drop-name { font-size: 10px; }
-  .gacha-drop-amt { font-size: 9.5px; padding: 1px 5px; }
+  .gacha-drop-card { padding: 5px 4px; gap: 2px; border-width: 2px; border-radius: 10px; }
+  .gacha-drop-card img { width: 42px; height: 42px; }
+  .gacha-drop-card .rarity-pill { font-size: 8px; padding: 1px 5px; }
+  .gacha-drop-name { font-size: 9.5px; }
+  .gacha-drop-amt { font-size: 9px; padding: 1px 5px; }
+  .btn-gacha-back { padding: 6px 14px; font-size: 12.5px; border-radius: 10px; }
+  .btn-gacha-skip { top: 6px; right: 8px; padding: 4px 10px; font-size: 10.5px; }
+}
+
+/* Вертикальный телефон (если игрок играет портретно) */
+@media (max-width: 600px) and (orientation: portrait) {
+  .crk-gacha-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .crk-banner-tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .crk-banner-tab {
+    flex: 1;
+    min-width: 130px;
+  }
+  .gacha-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .btn-gacha-pull { min-width: 0; width: 100%; }
+  .gacha-multi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* Окно Квестов */
