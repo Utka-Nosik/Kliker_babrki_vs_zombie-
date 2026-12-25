@@ -975,9 +975,9 @@
     const rarityKey = featured.rarity || 'rare';
     const isSuperEpic = rarityKey === 'super_epic';
     const isLegendTier = rarityKey === 'legendary' || rarityKey === 'ancient';
-    const BAT_TIME = 1.45;
-    const DOOR_TIME = 4.42;
-    const SIL_START = 4.88;
+    const BAT_TIME = 3.75;
+    const DOOR_TIME = 4.62;
+    const SIL_START = 4.92;
     const tensionDur = isLegendTier ? 1.85 : isSuperEpic ? 1.45 : isHighRarity ? 1.15 : 0.85;
     const REVEAL_TIME = SIL_START + tensionDur;
 
@@ -1287,12 +1287,12 @@
           showGachaRevealOverlay(gachaAnim, true);
         }
 
-        // Окрашивание света в дверном проёме в цвет редкости выпавшей бабки (поверх MP4-кадра двери!)
+        // Окрашивание света в дверном проёме в цвет редкости выпавшей бабки (поверх MP4-кадра распахнутой двери!)
         if (t >= DOOR_TIME) {
           const glowP = Math.min(1, (t - DOOR_TIME) / 0.55);
-          const doorCX = W * 0.5;
-          const doorCY = H * 0.5;
-          const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.62 : 0.44 + silProgress * 0.16);
+          const doorCX = W * 0.51;
+          const doorCY = t >= REVEAL_TIME ? H * 0.5 : H * 0.36;
+          const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.62 : 0.42 + silProgress * 0.16);
           const rg = gctx.createRadialGradient(doorCX, doorCY, 10, doorCX, doorCY, rad);
           rg.addColorStop(0, '#ffffff');
           rg.addColorStop(0.28, activeTheme.bright);
@@ -1351,11 +1351,11 @@
           if (t < REVEAL_TIME) {
             const sp = silProgress;
             const smooth = sp * sp * (3 - 2 * sp);
-            const zoomBoost = gachaAnim.isLegendTier ? 0.28 : gachaAnim.isSuperEpic ? 0.24 : 0.18;
-            const silH = H * (0.42 + smooth * zoomBoost);
+            const zoomBoost = gachaAnim.isLegendTier ? 0.24 : gachaAnim.isSuperEpic ? 0.2 : 0.15;
+            const silH = H * (0.36 + smooth * zoomBoost);
             const silW = silH * aspect;
-            const silX = W * 0.5;
-            const silFeetY = H * 0.80 - Math.abs(Math.sin(sp * Math.PI * 2.5)) * 6;
+            const silX = W * 0.51;
+            const silFeetY = H * 0.54 + smooth * (H * 0.12) - Math.abs(Math.sin(sp * Math.PI * 2.2)) * 4;
             const silCanvas = getHeroSilhouetteCanvas(gachaAnim.featuredDrop.hero.id, img);
 
             if (silCanvas) {
