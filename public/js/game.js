@@ -975,7 +975,9 @@
     const rarityKey = featured.rarity || 'rare';
     const isSuperEpic = rarityKey === 'super_epic';
     const isLegendTier = rarityKey === 'legendary' || rarityKey === 'ancient';
-    const SIL_START = 2.74;
+    const BAT_TIME = 1.45;
+    const DOOR_TIME = 4.42;
+    const SIL_START = 4.88;
     const tensionDur = isLegendTier ? 1.85 : isSuperEpic ? 1.45 : isHighRarity ? 1.15 : 0.85;
     const REVEAL_TIME = SIL_START + tensionDur;
 
@@ -995,6 +997,7 @@
       batPlayed: false,
       doorPlayed: false,
       videoPausedForSil: false,
+      videoHasAudio: false,
       upgradeFlashPlayed: false,
       lastThunderT: 0,
       revealPlayed: false,
@@ -1014,20 +1017,35 @@
     gachaAnimStage.classList.remove('hidden');
     if (btnGachaSkip) btnGachaSkip.classList.remove('hidden');
 
-    // Запускаем настоящий MP4 видеоролик катсцены (кошка играет -> толкает клубок -> влетает в дверь -> свет!)
+    // Запускаем настоящий ИИ-мультфильм (Veo 3.1) со звуком кошки и полёта Золотого клубка!
     if (gachaSummonVideo) {
       try {
         gachaSummonVideo.pause();
         gachaSummonVideo.currentTime = 0;
         gachaSummonVideo.style.opacity = '1';
+        gachaSummonVideo.muted = soundMode === 'muted';
+        gachaSummonVideo.volume = 0.82;
+        gachaAnim.videoHasAudio = !gachaSummonVideo.muted;
         const p = gachaSummonVideo.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            try {
+              gachaSummonVideo.muted = true;
+              if (gachaAnim) gachaAnim.videoHasAudio = false;
+              gachaSummonVideo.play().catch(() => {});
+            } catch {
+              // ignore
+            }
+          });
+        }
       } catch {
         // fallback handled smoothly on canvas
       }
     }
 
-    sfxGachaCatPlay(isHighRarity);
+    if (!gachaAnim.videoHasAudio) {
+      sfxGachaCatPlay(isHighRarity);
+    }
 
     const spawnGachaSparks = (x, y, count, speed, colors) => {
       if (!gachaAnim) return;
@@ -1146,16 +1164,16 @@
           }
         }
 
-        // Триггеры звука и событий строго по таймкодам MP4-ролика!
-        if (t >= 1.0 && !gachaAnim.batPlayed) {
+        // Триггеры звука и событий строго по таймкодам ИИ-ролика Veo 3.1!
+        if (t >= BAT_TIME && !gachaAnim.batPlayed) {
           gachaAnim.batPlayed = true;
-          sfxGachaCatBat();
-          spawnGachaSparks(W * 0.54, H * 0.56, 18, 180, ['#fde047', '#fffbeb', gachaAnim.theme.glow]);
+          if (!gachaAnim.videoHasAudio) sfxGachaCatBat();
+          spawnGachaSparks(W * 0.45, H * 0.45, 22, 210, ['#fde047', '#fffbeb', gachaAnim.theme.glow]);
         }
-        if (t >= 2.26 && !gachaAnim.doorPlayed) {
+        if (t >= DOOR_TIME && !gachaAnim.doorPlayed) {
           gachaAnim.doorPlayed = true;
           sfxGachaDoorBoom(gachaAnim.rarityKey);
-          spawnGachaSparks(W * 0.5, H * 0.5, gachaAnim.isLegendTier ? 56 : gachaAnim.isHighRarity ? 38 : 22, 320, gachaAnim.theme.sparks);
+          spawnGachaSparks(W * 0.5, H * 0.5, gachaAnim.isLegendTier ? 62 : gachaAnim.isHighRarity ? 40 : 24, 340, gachaAnim.theme.sparks);
         }
         if (t >= SIL_START && !gachaAnim.videoPausedForSil) {
           gachaAnim.videoPausedForSil = true;
@@ -1270,8 +1288,8 @@
         }
 
         // Окрашивание света в дверном проёме в цвет редкости выпавшей бабки (поверх MP4-кадра двери!)
-        if (t >= 2.26) {
-          const glowP = Math.min(1, (t - 2.26) / 0.55);
+        if (t >= DOOR_TIME) {
+          const glowP = Math.min(1, (t - DOOR_TIME) / 0.55);
           const doorCX = W * 0.5;
           const doorCY = H * 0.5;
           const rad = Math.max(W, H) * (t >= REVEAL_TIME ? 0.62 : 0.44 + silProgress * 0.16);
